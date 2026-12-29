@@ -50,6 +50,7 @@ export function createInitialState(overrides = {}) {
     nextPlayerId: 1,
     nextSeat: 1,
     log: [],
+    publishedSettlement: null,
     ...overrides,
   };
 }
@@ -76,6 +77,52 @@ function sanitizeSettings(raw) {
   return merged;
 }
 
+function sanitizePlayers(rawPlayers) {
+  const players = Array.isArray(rawPlayers) ? rawPlayers : [];
+  return players
+    .filter((player) => player && typeof player === 'object')
+    .slice(0, 10)
+    .map((player, index) => {
+      const clean = {
+        id: String(player.id || `p${index + 1}`),
+        name: String(player.name || `玩家 ${index + 1}`).slice(0, 24),
+        seat: Math.max(1, Math.floor(Number(player.seat) || index + 1)),
+        rebuys: Math.max(0, Math.floor(Number(player.rebuys) || 0)),
+        eliminated: Boolean(player.eliminated),
+        place: Number.isInteger(player.place) && player.place >= 1 ? player.place : null,
+      };
+      if (typeof player.clientId === 'string' && /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/.test(player.clientId)) {
+        clean.clientId = player.clientId;
+      }
+      if (player.source === 'qr' || player.source === 'manual' || player.source === 'host') {
+        clean.source = player.source;
+      }
+      return clean;
+    });
+}
+
+function sanitizeTimer(raw, base) {
+  const timer = {
+    ...base,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+  };
+  timer.index = Math.min(
+    Math.max(0, Number.isInteger(timer.index) ? timer.index : 0),
+    BLIND_LEVELS.length - 1,
+  );
+  timer.remainingMs = Math.max(0, Number(timer.remainingMs) || 0);
+  timer.running = Boolean(timer.running);
+  timer.targetEndTime =
+    timer.targetEndTime == null ? null : Number(timer.targetEndTime) || null;
+  return timer;
+}
+
+function sanitizePublishedSettlement(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.mode !== 'A' && raw.mode !== 'B') return null;
+  return clone(raw);
+}
+
 function sanitizeState(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('状态格式错误');
   if (Number(raw.version) !== STATE_VERSION) throw new Error('状态版本不匹配');
@@ -86,37 +133,16 @@ function sanitizeState(raw) {
     friends: Array.isArray(raw.friends)
       ? [...new Set(raw.friends.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 24)))].slice(0, 60)
       : [],
-    timer: {
-      ...base.timer,
-      ...(raw.timer && typeof raw.timer === 'object' ? raw.timer : {}),
-    },
+    timer: sanitizeTimer(raw.timer, base.timer),
     finished: Boolean(raw.finished),
     championId: raw.championId != null ? String(raw.championId) : null,
     positions: { btn: null, sb: null, bb: null, ...(raw.positions || {}) },
     log: Array.isArray(raw.log) ? raw.log.slice(0, 100) : [],
     nextPlayerId: Math.max(1, Math.floor(Number(raw.nextPlayerId) || 1)),
     nextSeat: Math.max(1, Math.floor(Number(raw.nextSeat) || 1)),
+    publishedSettlement: sanitizePublishedSettlement(raw.publishedSettlement),
   };
-  const players = Array.isArray(raw.players) ? raw.players : [];
-  state.players = players
-    .filter((player) => player && typeof player === 'object')
-    .slice(0, 10)
-    .map((player, index) => ({
-      id: String(player.id || `p${index + 1}`),
-      name: String(player.name || `玩家 ${index + 1}`).slice(0, 24),
-      seat: Math.max(1, Math.floor(Number(player.seat) || index + 1)),
-      rebuys: Math.max(0, Math.floor(Number(player.rebuys) || 0)),
-      eliminated: Boolean(player.eliminated),
-      place: Number.isInteger(player.place) && player.place >= 1 ? player.place : null,
-    }));
-  state.timer.index = Math.min(
-    Math.max(0, Number.isInteger(state.timer.index) ? state.timer.index : 0),
-    BLIND_LEVELS.length - 1,
-  );
-  state.timer.remainingMs = Math.max(0, Number(state.timer.remainingMs) || 0);
-  state.timer.running = Boolean(state.timer.running);
-  state.timer.targetEndTime =
-    state.timer.targetEndTime == null ? null : Number(state.timer.targetEndTime) || null;
+  state.players = sanitizePlayers(raw.players);
   state.nextPlayerId = Math.max(
     state.nextPlayerId,
     ...state.players.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
@@ -255,7 +281,7 @@ export function createStore({
       schedulePersist(true);
     },
 
-    addPlayer(rawName) {
+    addPlayer(rawName, opts = {}) {
       if (state.finished) return { ok: false, error: '比赛已封冠，请先重置本局' };
       if (state.players.length >= state.settings.maxPlayers) {
         return { ok: false, error: `最多 ${state.settings.maxPlayers} 人` };
@@ -278,15 +304,45 @@ export function createStore({
         eliminated: false,
         place: null,
       };
+      if (opts && typeof opts.clientId === 'string' && /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/.test(opts.clientId)) {
+        player.clientId = opts.clientId;
+      }
+      if (opts && (opts.source === 'qr' || opts.source === 'manual' || opts.source === 'host')) {
+        player.source = opts.source;
+      }
       state.nextPlayerId += 1;
       state.nextSeat += 1;
       state.players.push(player);
       state.players.sort((a, b) => a.seat - b.seat);
       if (!state.settings.hostId) state.settings.hostId = player.id;
       api.addFriend(name);
-      log(`${name} 入座 ${seat} 号位`);
+      log(`${name} 入座 ${seat} 号位${player.source === 'qr' ? '（扫码）' : ''}`);
       emit();
       return { ok: true, player };
+    },
+
+    renamePlayer(id, rawName) {
+      const player = state.players.find((item) => item.id === id);
+      if (!player) return { ok: false, error: '找不到该玩家' };
+      if (state.finished) return { ok: false, error: '比赛已结束，不能改名' };
+      const baseName = String(rawName ?? '').trim().slice(0, 24);
+      if (!baseName) return { ok: false, error: '昵称不能为空' };
+      if (baseName === player.name) {
+        return { ok: true, player, name: player.name, unchanged: true };
+      }
+      let name = baseName;
+      let suffix = 2;
+      while (state.players.some((item) => item.id !== id && item.name === name)) {
+        name = `${baseName} (${suffix})`;
+        suffix += 1;
+      }
+      pushUndo('改名');
+      const oldName = player.name;
+      player.name = name;
+      api.addFriend(name);
+      log(`${oldName} 改名为 ${name}`);
+      emit();
+      return { ok: true, player, name, renamedFrom: oldName };
     },
 
     addPlayers(names) {
@@ -521,6 +577,79 @@ export function createStore({
       state.friends = friends;
       undoStack.length = 0;
       log('重置本局');
+      emit();
+      return { ok: true };
+    },
+
+    setPublishedSettlement(payload) {
+      const clean = sanitizePublishedSettlement(payload);
+      if (!clean) return { ok: false, error: '无效的结算数据' };
+      const unchanged = state.publishedSettlement && JSON.stringify(state.publishedSettlement) === JSON.stringify(clean);
+      state.publishedSettlement = clean;
+      if (!unchanged) log('发布结算账单', 'settle');
+      emit();
+      return { ok: true, settlement: state.publishedSettlement, unchanged: Boolean(unchanged) };
+    },
+
+    clearPublishedSettlement() {
+      const had = state.publishedSettlement != null;
+      state.publishedSettlement = null;
+      if (had) log('清除已发布结算账单');
+      emit();
+      return { ok: true };
+    },
+
+    /**
+     * 应用远端快照：既接受云端房间 payload（tournament/timer/publishedSettlement），
+     * 也接受完整 state（局主合并扫码报名后的结果）。观众模式使用 persist:false 的纯内存 store。
+     */
+    applyRemoteSnapshot(snapshot) {
+      if (!snapshot || typeof snapshot !== 'object') return { ok: false, error: '无效快照' };
+      const source = snapshot.tournament && typeof snapshot.tournament === 'object'
+        ? snapshot.tournament
+        : snapshot;
+      if (source.settings && typeof source.settings === 'object') {
+        state.settings = sanitizeSettings(source.settings);
+      }
+      if (Array.isArray(source.players)) {
+        state.players = sanitizePlayers(source.players);
+        state.players.sort((a, b) => a.seat - b.seat);
+      }
+      if (Array.isArray(source.friends)) {
+        state.friends = [...new Set(source.friends.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 24)))].slice(0, 60);
+      }
+      if (source.positions && typeof source.positions === 'object') {
+        state.positions = { btn: null, sb: null, bb: null, ...source.positions };
+      }
+      if (source.finished != null) state.finished = Boolean(source.finished);
+      if (source.championId !== undefined) {
+        state.championId = source.championId != null ? String(source.championId) : null;
+      }
+      if (Array.isArray(source.log)) state.log = clone(source.log).slice(0, 100);
+      if (source.timer && typeof source.timer === 'object') {
+        state.timer = sanitizeTimer(source.timer, createInitialState().timer);
+      }
+      if (snapshot.publishedSettlement !== undefined) {
+        state.publishedSettlement = sanitizePublishedSettlement(snapshot.publishedSettlement);
+      }
+      if (snapshot.publishedSettlement === undefined && source.publishedSettlement !== undefined) {
+        state.publishedSettlement = sanitizePublishedSettlement(source.publishedSettlement);
+      }
+      const parsedNextPlayer = Math.max(1, Math.floor(Number(source.nextPlayerId) || 0));
+      const parsedNextSeat = Math.max(1, Math.floor(Number(source.nextSeat) || 0));
+      state.nextPlayerId = Math.max(
+        parsedNextPlayer || 1,
+        state.nextPlayerId || 1,
+        ...state.players.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+      );
+      state.nextSeat = Math.max(
+        parsedNextSeat || 1,
+        state.nextSeat || 1,
+        ...state.players.map((player) => player.seat + 1),
+      );
+      if (!state.players.some((player) => player.id === state.settings.hostId)) {
+        state.settings.hostId = state.players[0]?.id || null;
+      }
       emit();
       return { ok: true };
     },
