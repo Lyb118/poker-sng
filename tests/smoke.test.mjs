@@ -7,6 +7,7 @@
 import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createContext, runInContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, extname } from 'node:path';
@@ -15,6 +16,7 @@ import {
   BLIND_LEVELS,
   LEVEL_COUNT,
   DEFAULT_BUY_IN,
+  DEFAULT_SETTINGS,
   DEFAULT_SEATS,
   DEFAULT_MAX_REBUYS,
   DEFAULT_PRIZE_SPLIT,
@@ -27,6 +29,7 @@ import {
   ONLINE_APP_URL,
   SYNC_ENDPOINT,
   SYNC_API_KEY,
+  STATE_VERSION,
 } from '../js/config.js';
 import {
   settleModeA,
@@ -38,23 +41,42 @@ import { createStore } from '../js/store.js';
 import { encodeQrMatrix, renderQrSvg } from '../js/qrcode.js';
 import {
   ROOM_CODE_ALPHABET,
+  REMOTE_SECRET_LENGTH,
+  REMOTE_CMD_QUEUE_LIMIT,
+  REMOTE_CMD_TTL_MS,
+  REMOTE_CMD_TIMEOUT_MS,
+  REMOTE_HOST_STALE_MS,
+  REMOTE_POLL_INTERVAL_MS,
+  HOST_CMD_POLL_INTERVAL_MS,
+  SYNC_ROOM_TTL_MS,
+  buildCmdPrefixFilter,
+  buildCmdRowId,
   buildTournamentResetSyncMeta,
   buildJoinPrefixFilter,
   buildJoinRowId,
   buildRoomRowId,
+  buildRemoteUrl,
   buildRoomSnapshot,
   computeClockSample,
+  computeCtrlVerifier,
   computeGuestRemainingMs,
   computeServerTargetEndMs,
+  createSyncController,
   generateClientId,
+  generateRemoteSecret,
   generateRoomCode,
+  isValidRemoteSecret,
   isValidRoomCode,
   mergeClockOffset,
   normalizeRoomCode,
+  normalizeRemoteSecret,
   reconcileJoinRequests,
+  reconcileRemoteCommands,
   sanitizeNickname,
   sanitizeRemoteRoomPayload,
   sanitizeSyncMeta,
+  stripCtrlParamFromUrl,
+  verifyCtrlSecret,
 } from '../js/sync.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1061,7 +1083,7 @@ assert(
 /* ------------------------------------------------------------------ */
 console.log('\n[21] sw.js 13 项预缓存、跨域直通与 ?room= 导航回退');
 /* ------------------------------------------------------------------ */
-assert(/const CACHE_NAME = 'poker-sng-v2';/.test(swSource), 'sw.js 缓存名升级为 poker-sng-v2');
+assert(/const CACHE_NAME = 'poker-sng-v3';/.test(swSource), 'sw.js 缓存名升级为 poker-sng-v3');
 const v2SwUrlsMatch = swSource.match(/PRECACHE_URLS\s*=\s*\[([\s\S]*?)\]/);
 assert(Boolean(v2SwUrlsMatch), 'sw.js 可解析 PRECACHE_URLS');
 const v2SwUrls = v2SwUrlsMatch ? [...v2SwUrlsMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]) : [];
@@ -1494,6 +1516,1476 @@ v3NoQrUndo.setPlayers(['A', 'B']);
 v3NoQrUndo.addPlayer('C');
 const v3NoQrUndoRes = v3NoQrUndo.undo();
 assert(v3NoQrUndoRes.ok && v3NoQrUndo.getState().players.length === 2, '无扫码玩家时手动加人仍可正常撤销');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[23] 遥控密钥、单向指纹与 QR V5-M 编码');
+/* ------------------------------------------------------------------ */
+assertEq(REMOTE_SECRET_LENGTH, 12, 'REMOTE_SECRET_LENGTH=12');
+assertEq(REMOTE_CMD_QUEUE_LIMIT, 10, 'REMOTE_CMD_QUEUE_LIMIT=10');
+assertEq(REMOTE_CMD_TTL_MS, 45000, 'REMOTE_CMD_TTL_MS=45000');
+assertEq(REMOTE_CMD_TIMEOUT_MS, 10000, 'REMOTE_CMD_TIMEOUT_MS=10000');
+assertEq(REMOTE_HOST_STALE_MS, 40000, 'REMOTE_HOST_STALE_MS=40000');
+assertEq(REMOTE_POLL_INTERVAL_MS, 2000, 'REMOTE_POLL_INTERVAL_MS=2000');
+assertEq(HOST_CMD_POLL_INTERVAL_MS, 1500, 'HOST_CMD_POLL_INTERVAL_MS=1500');
+const v3SecretAllowed = new Set(ROOM_CODE_ALPHABET.split(''));
+let v3SecretsOk = true;
+for (let i = 0; i < 200; i += 1) {
+  const secret = generateRemoteSecret();
+  if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(secret)) v3SecretsOk = false;
+  if ([...secret].some((ch) => !v3SecretAllowed.has(ch))) v3SecretsOk = false;
+  if (/[01IO_%]/.test(secret)) v3SecretsOk = false;
+}
+assert(v3SecretsOk, 'generateRemoteSecret 200 次均为 12 位 32 字符无歧义集（无 0/O/1/I/_/%）');
+assert(isValidRemoteSecret('7H4P9W2X6M8N'), 'isValidRemoteSecret 接受 12 位合法密钥');
+assert(isValidRemoteSecret('2'.repeat(10)) && isValidRemoteSecret('Z'.repeat(16)), '密钥解析兼容 10～16 位无歧义字符');
+assert(!isValidRemoteSecret('2'.repeat(9)) && !isValidRemoteSecret('2'.repeat(17)), '9 位与 17 位密钥被拒绝');
+assert(!isValidRemoteSecret('7H4P9W2X6M80') && !isValidRemoteSecret('7H4P9W2X6M8_'), '含 0 或下划线的密钥被拒绝');
+assertEq(normalizeRemoteSecret(' 7h4p9w2x6m8n '), '7H4P9W2X6M8N', 'normalizeRemoteSecret 去空白并转大写');
+assertEq(normalizeRemoteSecret('bad'), '', '非法密钥归一化为空');
+const v3SecretA = '7H4P9W2X6M8N';
+const v3VerifierA = computeCtrlVerifier('K7M9P2', v3SecretA);
+assert(/^[0-9a-f]{24}$/.test(v3VerifierA), 'computeCtrlVerifier 输出 24 位小写十六进制');
+assertEq(
+  computeCtrlVerifier('K7M9P2', v3SecretA),
+  computeCtrlVerifier(' k7m9p2 ', '7h4p9w2x6m8n '),
+  'computeCtrlVerifier 确定性且输入归一化',
+);
+const v3VerifierExpected = createHash('sha256')
+  .update('psng-ctrl-v3:K7M9P2:7H4P9W2X6M8N', 'utf8')
+  .digest('hex')
+  .slice(0, 24);
+assertEq(v3VerifierA, v3VerifierExpected, '纯 JS SHA-256 与标准算法向量及域分离前缀一致');
+assert(computeCtrlVerifier('K7M9P3', v3SecretA) !== v3VerifierA, '不同房间码同密钥指纹不同（域分离）');
+assertEq(computeCtrlVerifier('BAD', v3SecretA), '', '非法房间码返回空指纹');
+assertEq(computeCtrlVerifier('K7M9P2', 'bad'), '', '非法密钥返回空指纹');
+assert(verifyCtrlSecret('K7M9P2', v3SecretA, v3VerifierA), 'verifyCtrlSecret 正确密钥与指纹通过');
+assert(!verifyCtrlSecret('K7M9P2', '8PE6B2BLRR2Z', v3VerifierA), 'verifyCtrlSecret 错误密钥被拒绝');
+assert(!verifyCtrlSecret('K7M9P2', v3SecretA, 'not-a-verifier'), 'verifyCtrlSecret 非法指纹格式被拒绝');
+const v3CmdRowId = buildCmdRowId('K7M9P2', 'c8K3M9Q2N4');
+assertEq(v3CmdRowId, 'psng:cmd:K7M9P2:c8K3M9Q2N4', 'buildCmdRowId 构造 psng:cmd:<ROOM>:<CLIENT_ID>');
+const v3CmdPrefix = buildCmdPrefixFilter('K7M9P2');
+assertEq(v3CmdPrefix, 'psng:cmd:K7M9P2:*', 'buildCmdPrefixFilter 构造 psng:cmd:<ROOM>:*');
+assert(
+  !v3CmdRowId.includes('_') && !v3CmdRowId.includes('%')
+  && !v3CmdPrefix.includes('_') && !v3CmdPrefix.includes('%'),
+  '指令行键与前缀均不含 _ 或 % 通配符',
+);
+let v3BadCmdClient = null;
+try { buildCmdRowId('K7M9P2', 'bad_id'); } catch (e) { v3BadCmdClient = e; }
+assert(Boolean(v3BadCmdClient), '非法 clientId 构造指令行键抛错');
+let v3BadCmdRoom = null;
+try { buildCmdRowId('K7M_9P2', 'c8K3M9Q2N4'); } catch (e) { v3BadCmdRoom = e; }
+assert(Boolean(v3BadCmdRoom), '含下划线房间码构造指令行键被拒绝');
+const v3RemoteLink = buildRemoteUrl('K7M9P2', v3SecretA);
+assertEq(
+  v3RemoteLink,
+  'https://lyb118.github.io/poker-sng/?room=K7M9P2&ctrl=7H4P9W2X6M8N',
+  'buildRemoteUrl 生成遥控链接',
+);
+assertEq(Buffer.byteLength(v3RemoteLink, 'utf8'), 65, '遥控链接精确 65 字节');
+const v3QrRemote = encodeQrMatrix(v3RemoteLink);
+assertEq(v3QrRemote.version, 5, '65 字节遥控链接命中 Version 5');
+assertEq(v3QrRemote.size, 37, 'Version 5 矩阵 37×37');
+assertEq(v3QrRemote.ecLevel, 'M', '遥控二维码默认纠错级别 Level M');
+const v3RemoteSvg = renderQrSvg(v3RemoteLink);
+assert(v3RemoteSvg.includes('viewBox="0 0 45 45"'), 'V5-M SVG 含 4 模块静区 viewBox 0 0 45 45');
+assert(
+  v3RemoteSvg.includes('fill="#ffffff"') && /<rect[^>]*width="45"/.test(v3RemoteSvg),
+  'V5-M SVG 含纯白静区底板（45×45）',
+);
+assertEq((v3RemoteSvg.match(/<path\b/g) || []).length, 1, 'V5-M SVG 仅使用单个 path 绘制模块');
+const v3StripHref = `https://lyb118.github.io/poker-sng/?room=K7M9P2&ctrl=${v3SecretA}#seat`;
+const v3StrippedHref = stripCtrlParamFromUrl(v3StripHref);
+assertEq(
+  v3StrippedHref,
+  'https://lyb118.github.io/poker-sng/?room=K7M9P2#seat',
+  'stripCtrlParamFromUrl 准确抹除 ctrl 并保留 room 与 hash',
+);
+assert(!v3StrippedHref.includes('ctrl=') && !v3StrippedHref.includes(v3SecretA), '擦除后的 URL 不含密钥明文');
+assertEq(
+  stripCtrlParamFromUrl('https://lyb118.github.io/poker-sng/?ctrl=7H4P9W2X6M8N&room=K7M9P2'),
+  'https://lyb118.github.io/poker-sng/?room=K7M9P2',
+  'stripCtrlParamFromUrl 兼容 ctrl 在前的参数顺序',
+);
+const v3NoCtrlHref = 'https://lyb118.github.io/poker-sng/?room=K7M9P2';
+assertEq(stripCtrlParamFromUrl(v3NoCtrlHref), v3NoCtrlHref, '无 ctrl 参数时 URL 原样返回');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[24] 鉴权拦截与重置遥控码秒踢旧设备');
+/* ------------------------------------------------------------------ */
+const v3RoomCode = 'K7M9P2';
+const v3CidA = 'c8K3M9Q2N4';
+const v3MetaTemplate = {
+  processedJoins: {},
+  kickedClients: {},
+  ctrlVerifier: v3VerifierA,
+  processedCmds: {},
+  cmdAcks: {},
+  remotePresence: {},
+};
+const v3SecretSnapStore = createStore({ persist: false });
+v3SecretSnapStore.setPlayers(['甲', '乙']);
+const v3SecretSnap = buildRoomSnapshot(v3SecretSnapStore.getState(), {
+  roomCode: v3RoomCode,
+  seq: 2,
+  nowMs: 1798530000000,
+  syncMeta: v3MetaTemplate,
+});
+assertEq(v3SecretSnap.v, 2, 'v3 房间快照协议保持 v=2');
+assertEq(v3SecretSnap.syncMeta.ctrlVerifier, v3VerifierA, '房间快照仅携带 syncMeta.ctrlVerifier 指纹');
+const v3SecretSnapJson = JSON.stringify(v3SecretSnap);
+assert(!v3SecretSnapJson.includes(v3SecretA), '房间快照 JSON 绝不泄露 remoteSecret 明文');
+assert(
+  !('remoteSecret' in v3SecretSnap) && !('remoteSecret' in v3SecretSnap.syncMeta),
+  '房间快照顶层与 syncMeta 均无 remoteSecret 字段',
+);
+const v3DirtyMeta = sanitizeSyncMeta({
+  ...v3MetaTemplate,
+  remoteSecret: v3SecretA,
+  ctrlVerifier: v3VerifierA,
+});
+assert(
+  !JSON.stringify(v3DirtyMeta).includes(v3SecretA) && !('remoteSecret' in v3DirtyMeta),
+  'sanitizeSyncMeta 白名单剥离 remoteSecret 明文',
+);
+let v3BadAuthExec = 0;
+const v3BadAuthRow = {
+  room_id: buildCmdRowId(v3RoomCode, v3CidA),
+  payload: {
+    v: 3,
+    type: 'cmd',
+    roomCode: v3RoomCode,
+    clientId: v3CidA,
+    auth: '8PE6B2BLRR2Z',
+    deviceLabel: '局主手机',
+    cmds: [{
+      seq: 1,
+      type: 'timer.adjust',
+      payload: { deltaMs: 60000 },
+      sentAt: 1798530420000,
+      serverSentAtMs: 1798530420000,
+      hostSentAtMs: 1798530420000,
+    }],
+  },
+};
+const v3BadAuthRes = reconcileRemoteCommands({
+  cmdRows: [v3BadAuthRow],
+  syncMeta: v3MetaTemplate,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: 1798530420300,
+  hostOffsetMs: 0,
+  executeCommand: () => { v3BadAuthExec += 1; return { ok: true, message: 'x' }; },
+});
+assertEq(v3BadAuthExec, 0, '非法 auth 的 psng:cmd 行被拦截，不执行回调');
+assertEq(v3BadAuthRes.executedCount, 0, '非法 auth executedCount=0');
+assert(!v3BadAuthRes.syncMeta.processedCmds[v3CidA], '非法 auth 不推进 processedCmds');
+assertEq(v3BadAuthRes.syncMeta.cmdAcks[v3CidA]?.code, 'AUTH_INVALID', '非法 auth 回写 cmdAcks.code=AUTH_INVALID');
+assertEq(v3BadAuthRes.syncMeta.cmdAcks[v3CidA]?.lastSeq, 1, '非法 auth 回执 lastSeq 记录行内最大序号');
+assertEq(v3BadAuthRes.syncMeta.cmdAcks[v3CidA]?.ok, false, '非法 auth 回执 ok=false');
+assertEq(
+  v3BadAuthRes.syncMeta.cmdAcks[v3CidA]?.message,
+  '遥控授权已失效，请重新扫码',
+  '非法 auth 精确错误文案',
+);
+const v3NewSecretA = generateRemoteSecret();
+const v3NewVerifierA = computeCtrlVerifier(v3RoomCode, v3NewSecretA);
+assert(v3NewVerifierA !== v3VerifierA, '重置 remoteSecret 后 ctrlVerifier 指纹变化');
+assert(!verifyCtrlSecret(v3RoomCode, v3SecretA, v3NewVerifierA), '重置后旧密钥对新指纹 verifyCtrlSecret=false');
+assert(verifyCtrlSecret(v3RoomCode, v3NewSecretA, v3NewVerifierA), '重置后新密钥对新指纹 verifyCtrlSecret=true');
+let v3OldKeyExec = 0;
+const v3OldKeyRow = {
+  room_id: buildCmdRowId(v3RoomCode, v3CidA),
+  payload: {
+    v: 3,
+    type: 'cmd',
+    roomCode: v3RoomCode,
+    clientId: v3CidA,
+    auth: v3SecretA,
+    deviceLabel: '局主手机',
+    cmds: [{
+      seq: 1,
+      type: 'timer.setRunning',
+      payload: { running: true },
+      sentAt: 1798530420000,
+      serverSentAtMs: 1798530420000,
+      hostSentAtMs: 1798530420000,
+    }],
+  },
+};
+const v3OldKeyRes = reconcileRemoteCommands({
+  cmdRows: [v3OldKeyRow],
+  syncMeta: { ...v3MetaTemplate, ctrlVerifier: v3NewVerifierA },
+  roomCode: v3RoomCode,
+  remoteSecret: v3NewSecretA,
+  nowMs: 1798530420300,
+  hostOffsetMs: 0,
+  executeCommand: () => { v3OldKeyExec += 1; return { ok: true, message: 'x' }; },
+});
+assertEq(v3OldKeyExec, 0, '重置遥控码后旧密钥再发指令被拒绝执行');
+assertEq(v3OldKeyRes.syncMeta.cmdAcks[v3CidA]?.code, 'AUTH_INVALID', '旧密钥指令回执 AUTH_INVALID');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[25] 快速连点滚动指令队列与幂等防重放');
+/* ------------------------------------------------------------------ */
+const v3QNow = 1798530420000;
+const v3QCidA = 'c8K3M9Q2N4';
+const v3QCidB = 'c9K3M9Q2N4';
+const v3CmdRow = (cid, cmds) => ({
+  room_id: buildCmdRowId(v3RoomCode, cid),
+  payload: {
+    v: 3,
+    type: 'cmd',
+    roomCode: v3RoomCode,
+    clientId: cid,
+    auth: v3SecretA,
+    deviceLabel: '局主手机',
+    updatedAt: v3QNow,
+    cmds,
+  },
+});
+const v3QueueMeta = {
+  ctrlVerifier: v3VerifierA,
+  processedCmds: {},
+  cmdAcks: {},
+  remotePresence: {},
+};
+const v3QueueExec = [];
+const v3QueueRow = v3CmdRow(v3QCidA, [
+  { seq: 1, type: 'timer.adjust', payload: { deltaMs: 60000 }, sentAt: v3QNow, serverSentAtMs: v3QNow, hostSentAtMs: v3QNow },
+  { seq: 2, type: 'timer.adjust', payload: { deltaMs: 60000 }, sentAt: v3QNow + 1, serverSentAtMs: v3QNow + 1, hostSentAtMs: v3QNow + 1 },
+  { seq: 3, type: 'player.eliminate', payload: { playerId: 'p2' }, sentAt: v3QNow + 2, serverSentAtMs: v3QNow + 2, hostSentAtMs: v3QNow + 2 },
+]);
+const v3QueueR1 = reconcileRemoteCommands({
+  cmdRows: [v3QueueRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3QNow + 300,
+  hostOffsetMs: 0,
+  executeCommand: (cmd, ctx) => {
+    v3QueueExec.push(`${cmd.seq}:${cmd.type}:${ctx.clientId}`);
+    return { ok: true, message: `ok-${cmd.seq}` };
+  },
+});
+assertEq(v3QueueR1.executedCount, 3, '单行 3 条指令按 seq 全部执行，零丢指令');
+assertEq(
+  v3QueueExec.join(','),
+  `1:timer.adjust:${v3QCidA},2:timer.adjust:${v3QCidA},3:player.eliminate:${v3QCidA}`,
+  '同批指令按 seq 升序执行',
+);
+assertEq(v3QueueR1.syncMeta.processedCmds[v3QCidA]?.lastSeq, 3, 'processedCmds.lastSeq 推进到 3');
+const v3QueueAck = v3QueueR1.syncMeta.cmdAcks[v3QCidA];
+assertEq(v3QueueAck.lastSeq, 3, 'cmdAcks.lastSeq=3');
+assert(v3QueueAck.ok === true && v3QueueAck.code === null, 'cmdAcks 顶层 ok=true code=null');
+assertEq(v3QueueAck.results.length, 3, 'cmdAcks.results 记录 3 条逐 seq 回执');
+assertEq(v3QueueAck.results.map((r) => r.seq).join(','), '1,2,3', 'results 按 seq 记录 1,2,3');
+assertEq(v3QueueAck.results[2]?.message, 'ok-3', 'results 保留逐条回执消息');
+const v3QueueExecCount = v3QueueExec.length;
+const v3QueueR2 = reconcileRemoteCommands({
+  cmdRows: [v3QueueRow],
+  syncMeta: v3QueueR1.syncMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3QNow + 600,
+  hostOffsetMs: 0,
+  executeCommand: () => { v3QueueExec.push('REPLAY'); return { ok: true, message: 'bad' }; },
+});
+assertEq(v3QueueR2.executedCount, 0, '相同 psng:cmd 行重放第二遍 executedCount=0');
+assertEq(v3QueueExec.length, v3QueueExecCount, '重放零回调执行');
+assert(!v3QueueR2.changed && !v3QueueR2.presenceUpdated, '重放 changed=false 且 presenceUpdated=false');
+const v3QueuePersisted = sanitizeSyncMeta(JSON.parse(JSON.stringify(v3QueueR1.syncMeta)));
+assertEq(v3QueuePersisted.processedCmds[v3QCidA]?.lastSeq, 3, '模拟 F5 刷新持久化恢复 processedCmds.lastSeq=3');
+assertEq(v3QueuePersisted.ctrlVerifier, v3VerifierA, '模拟 F5 刷新持久化恢复 ctrlVerifier');
+const v3QueueR3 = reconcileRemoteCommands({
+  cmdRows: [v3QueueRow],
+  syncMeta: v3QueuePersisted,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3QNow + 900,
+  hostOffsetMs: 0,
+  executeCommand: () => { v3QueueExec.push('REPLAY2'); return { ok: true, message: 'bad' }; },
+});
+assertEq(v3QueueR3.executedCount, 0, '刷新恢复后旧 seq 仍幂等跳过不重放');
+const v3QueueSeq4 = Math.max(0, v3QueuePersisted.processedCmds[v3QCidA].lastSeq) + 1;
+const v3QueueRow4 = v3CmdRow(v3QCidA, [{
+  seq: v3QueueSeq4,
+  type: 'timer.adjust',
+  payload: { deltaMs: 60000 },
+  sentAt: v3QNow + 1000,
+  serverSentAtMs: v3QNow + 1000,
+  hostSentAtMs: v3QNow + 1000,
+}]);
+let v3QueueR4Calls = 0;
+const v3QueueR4 = reconcileRemoteCommands({
+  cmdRows: [v3QueueRow4],
+  syncMeta: v3QueuePersisted,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3QNow + 1200,
+  hostOffsetMs: 0,
+  executeCommand: (cmd) => {
+    v3QueueR4Calls += 1;
+    return { ok: true, message: `ok-${cmd.seq}` };
+  },
+});
+assertEq(v3QueueSeq4, 4, '遥控手机刷新后 Math.max(0, remoteProcessedSeq)+1 生成 seq=4');
+assertEq(v3QueueR4Calls, 1, '刷新后 seq=4 指令正常执行一次');
+assertEq(v3QueueR4.syncMeta.processedCmds[v3QCidA]?.lastSeq, 4, '刷新后 processedCmds.lastSeq 更新为 4');
+assertEq(v3QueueR4.syncMeta.cmdAcks[v3QCidA]?.results.slice(-1)[0]?.seq, 4, '刷新后 seq=4 回执记录');
+const v3TwoRowA = v3CmdRow(v3QCidA, [{
+  seq: 5,
+  type: 'timer.setRunning',
+  payload: { running: true },
+  sentAt: v3QNow + 2000,
+  serverSentAtMs: v3QNow + 2000,
+  hostSentAtMs: v3QNow + 2000,
+}]);
+const v3TwoRowB = v3CmdRow(v3QCidB, [{
+  seq: 1,
+  type: 'timer.setRunning',
+  payload: { running: false },
+  sentAt: v3QNow + 2000,
+  serverSentAtMs: v3QNow + 2000,
+  hostSentAtMs: v3QNow + 2000,
+}]);
+const v3TwoCalls = [];
+const v3TwoRes = reconcileRemoteCommands({
+  cmdRows: [v3TwoRowB, v3TwoRowA],
+  syncMeta: v3QueueR4.syncMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3QNow + 2200,
+  hostOffsetMs: 0,
+  executeCommand: (cmd, ctx) => {
+    v3TwoCalls.push(`${ctx.clientId}:${cmd.seq}:${cmd.type}`);
+    return { ok: true, message: 'ok' };
+  },
+});
+assertEq(v3TwoRes.executedCount, 2, '两台不同 clientId 遥控手机同时发令全部执行，互不覆盖');
+assertEq(v3TwoRes.syncMeta.processedCmds[v3QCidA]?.lastSeq, 5, '设备 A 水位独立推进到 5');
+assertEq(v3TwoRes.syncMeta.processedCmds[v3QCidB]?.lastSeq, 1, '设备 B 水位独立推进到 1');
+assertEq(v3TwoRes.syncMeta.cmdAcks[v3QCidA]?.lastSeq, 5, '设备 A 回执独立');
+assertEq(v3TwoRes.syncMeta.cmdAcks[v3QCidB]?.lastSeq, 1, '设备 B 回执独立');
+assertEq(Object.keys(v3TwoRes.syncMeta.remotePresence).length, 2, '两台遥控设备 presence 同时保留');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[26] 重置本局防死循环 + 45s 过期拦截 + 踢扫码玩家不复活');
+/* ------------------------------------------------------------------ */
+const v3LoopMeta = {
+  processedJoins: {
+    [v3QCidA]: { lastSeq: 1, outcome: 'seated', playerId: 'p2', reason: null, at: 1 },
+  },
+  kickedClients: {
+    cCCCCCCC44: { minJoinSeq: 2, kickedAt: 2, reason: 'kicked' },
+  },
+  ctrlVerifier: v3VerifierA,
+  processedCmds: {
+    [v3QCidA]: { lastSeq: 9, at: 100 },
+  },
+  cmdAcks: {
+    [v3QCidA]: {
+      lastSeq: 9,
+      ok: true,
+      code: null,
+      type: 'timer.adjust',
+      message: '时间 +1 分钟',
+      at: 100,
+      results: [{ seq: 9, ok: true, code: null, type: 'timer.adjust', message: '时间 +1 分钟' }],
+    },
+  },
+  remotePresence: {
+    [v3QCidA]: { label: '局主手机', connectedAt: 100, lastSeenAt: 100 },
+  },
+};
+const v3LoopResetMeta = buildTournamentResetSyncMeta({
+  syncMeta: v3LoopMeta,
+  players: [{ id: 'p2', name: '阿强', seat: 2, clientId: v3QCidA }],
+  nowMs: 1798530500000,
+});
+assertEq(Object.keys(v3LoopResetMeta.kickedClients).length, 0, '重置本局清空 kickedClients');
+assertEq(v3LoopResetMeta.processedJoins[v3QCidA]?.outcome, 'reset', '重置本局 processedJoins 标 reset');
+assertEq(v3LoopResetMeta.processedJoins[v3QCidA]?.lastSeq, 1, '重置本局保留 processedJoins.lastSeq');
+assertEq(v3LoopResetMeta.ctrlVerifier, v3LoopMeta.ctrlVerifier, '重置本局完整保留 ctrlVerifier');
+assertEq(
+  JSON.stringify(v3LoopResetMeta.processedCmds),
+  JSON.stringify(v3LoopMeta.processedCmds),
+  '重置本局完整保留 processedCmds',
+);
+assertEq(
+  JSON.stringify(v3LoopResetMeta.cmdAcks),
+  JSON.stringify(v3LoopMeta.cmdAcks),
+  '重置本局完整保留 cmdAcks',
+);
+assertEq(
+  JSON.stringify(v3LoopResetMeta.remotePresence),
+  JSON.stringify(v3LoopMeta.remotePresence),
+  '重置本局完整保留 remotePresence',
+);
+assert(v3LoopResetMeta.processedCmds !== v3LoopMeta.processedCmds, '重置本局深拷贝 processedCmds 不共享引用');
+const v3LoopNow = 1798530600000;
+let v3ResetExecCalls = 0;
+const v3ResetLoopRow = v3CmdRow(v3QCidA, [{
+  seq: 10,
+  type: 'tournament.reset',
+  payload: {},
+  sentAt: v3LoopNow,
+  serverSentAtMs: v3LoopNow,
+  hostSentAtMs: v3LoopNow,
+}]);
+v3ResetLoopRow.payload.updatedAt = v3LoopNow;
+const v3ResetLoopExecute = (cmd, ctx) => {
+  if (cmd.type !== 'tournament.reset') return { ok: true, message: 'ok' };
+  v3ResetExecCalls += 1;
+  const resetMeta = buildTournamentResetSyncMeta({
+    syncMeta: ctx.syncMeta || v3LoopResetMeta,
+    players: [],
+    nowMs: v3LoopNow,
+  });
+  if (ctx && ctx.syncMeta) {
+    ctx.syncMeta.processedJoins = resetMeta.processedJoins;
+    ctx.syncMeta.kickedClients = resetMeta.kickedClients;
+    ctx.syncMeta.ctrlVerifier = resetMeta.ctrlVerifier;
+  }
+  return { ok: true, message: '已重置本局，开始新局' };
+};
+const v3LoopR1 = reconcileRemoteCommands({
+  cmdRows: [v3ResetLoopRow],
+  syncMeta: v3LoopResetMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3LoopNow,
+  hostOffsetMs: 0,
+  executeCommand: v3ResetLoopExecute,
+});
+assertEq(v3LoopR1.executedCount, 1, 'tournament.reset 首次执行一次');
+assertEq(v3ResetExecCalls, 1, 'tournament.reset 回调执行一次');
+assertEq(v3LoopR1.syncMeta.processedCmds[v3QCidA]?.lastSeq, 10, '重置执行后 processedCmds.lastSeq 推进为 10');
+assertEq(v3LoopR1.syncMeta.processedJoins[v3QCidA]?.outcome, 'reset', '重置执行后 processedJoins 保留 reset 标记');
+assertEq(v3LoopR1.syncMeta.ctrlVerifier, v3VerifierA, '防死循环执行后 ctrlVerifier 仍保留');
+assertEq(
+  v3LoopR1.syncMeta.cmdAcks[v3QCidA]?.results.slice(-1)[0]?.type,
+  'tournament.reset',
+  '重置执行回执写入 cmdAcks.results',
+);
+const v3LoopPersisted = sanitizeSyncMeta(JSON.parse(JSON.stringify(v3LoopR1.syncMeta)));
+const v3LoopR2 = reconcileRemoteCommands({
+  cmdRows: [v3ResetLoopRow],
+  syncMeta: v3LoopPersisted,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3LoopNow + 1500,
+  hostOffsetMs: 0,
+  executeCommand: v3ResetLoopExecute,
+});
+assertEq(v3LoopR2.executedCount, 0, '下一轮再读同一 psng:cmd 行 executedCount=0');
+assertEq(v3ResetExecCalls, 1, '重置本局绝不无限死循环（回调仍只调用 1 次）');
+const v3TtlExec = [];
+const v3TtlRow = (cmd) => ({
+  room_id: buildCmdRowId(v3RoomCode, v3QCidA),
+  payload: {
+    v: 3,
+    type: 'cmd',
+    roomCode: v3RoomCode,
+    clientId: v3QCidA,
+    auth: v3SecretA,
+    deviceLabel: '局主手机',
+    cmds: [cmd],
+  },
+});
+const v3ServerBase = 1798530700000;
+const v3HostLocal = v3ServerBase + 45000;
+const v3HostOffset = -45000;
+const v3ExpiredServerRow = v3TtlRow({
+  seq: 1,
+  type: 'timer.adjust',
+  payload: { deltaMs: 60000 },
+  sentAt: v3ServerBase - 46000,
+  serverSentAtMs: v3ServerBase - 46000,
+  hostSentAtMs: v3ServerBase - 46000,
+});
+const v3ExpiredServer = reconcileRemoteCommands({
+  cmdRows: [v3ExpiredServerRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3HostLocal,
+  hostOffsetMs: v3HostOffset,
+  executeCommand: () => { v3TtlExec.push('expired-server'); return { ok: true, message: 'x' }; },
+});
+assertEq(v3TtlExec.length, 0, '超过 45s 陈旧指令在服务器时钟轴下不执行');
+assertEq(v3ExpiredServer.executedCount, 0, '服务器时钟轴过期指令 executedCount=0');
+assertEq(v3ExpiredServer.syncMeta.processedCmds[v3QCidA]?.lastSeq, 1, '过期指令仍推进 lastSeq=1');
+assertEq(v3ExpiredServer.syncMeta.cmdAcks[v3QCidA]?.code, 'CMD_EXPIRED', '过期指令回写 CMD_EXPIRED');
+assertEq(v3ExpiredServer.syncMeta.cmdAcks[v3QCidA]?.ok, false, '过期指令回执 ok=false');
+assertEq(
+  v3ExpiredServer.syncMeta.cmdAcks[v3QCidA]?.message,
+  '指令已过期，请重新操作',
+  '过期指令精确文案',
+);
+const v3ExpiredHostRow = v3TtlRow({
+  seq: 1,
+  type: 'timer.adjust',
+  payload: { deltaMs: 60000 },
+  sentAt: v3HostLocal - 46000,
+  serverSentAtMs: v3HostLocal - 46000,
+  hostSentAtMs: v3HostLocal - 46000,
+});
+const v3ExpiredHost = reconcileRemoteCommands({
+  cmdRows: [v3ExpiredHostRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3HostLocal,
+  executeCommand: () => { v3TtlExec.push('expired-host'); return { ok: true, message: 'x' }; },
+});
+assertEq(v3TtlExec.length, 0, '超过 45s 陈旧指令在回退大屏时钟轴下不执行');
+assertEq(v3ExpiredHost.executedCount, 0, '回退大屏时钟轴过期指令 executedCount=0');
+assertEq(v3ExpiredHost.syncMeta.cmdAcks[v3QCidA]?.code, 'CMD_EXPIRED', '回退时钟轴过期回执 CMD_EXPIRED');
+assertEq(v3ExpiredHost.syncMeta.cmdAcks[v3QCidA]?.message, '指令已过期，请重新操作', '回退时钟轴过期文案');
+const v3PhoneLocal = v3ServerBase - 20000;
+const v3PhoneOffset = 20000;
+const v3FreshServerRow = v3TtlRow({
+  seq: 2,
+  type: 'timer.adjust',
+  payload: { deltaMs: 60000 },
+  sentAt: v3PhoneLocal,
+  serverSentAtMs: Math.round(v3PhoneLocal + v3PhoneOffset),
+  hostSentAtMs: Math.round(v3HostLocal - 200),
+});
+let v3FreshCalls = 0;
+const v3FreshServer = reconcileRemoteCommands({
+  cmdRows: [v3FreshServerRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3HostLocal + 200,
+  hostOffsetMs: v3HostOffset,
+  executeCommand: () => { v3FreshCalls += 1; return { ok: true, message: 'ok' }; },
+});
+assertEq(v3FreshCalls, 1, '主机 +45s、手机 -20s 的新鲜指令经 serverSentAtMs 校准不被误杀');
+assertEq(v3FreshServer.executedCount, 1, '服务器时钟轴新鲜指令正常执行');
+const v3FreshHostRow = v3TtlRow({
+  seq: 3,
+  type: 'timer.adjust',
+  payload: { deltaMs: 60000 },
+  sentAt: v3PhoneLocal,
+  serverSentAtMs: v3PhoneLocal,
+  hostSentAtMs: v3HostLocal + 200,
+});
+const v3FreshHost = reconcileRemoteCommands({
+  cmdRows: [v3FreshHostRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3HostLocal + 300,
+  executeCommand: () => { v3FreshCalls += 1; return { ok: true, message: 'ok' }; },
+});
+assertEq(v3FreshHost.executedCount, 1, '未校准 Date 时新鲜指令经 hostSentAtMs 不被误杀');
+assertEq(v3FreshCalls, 2, '两条跨时钟偏差新鲜指令均执行成功');
+const v3KickCid = 'c8K3M9Q2N4';
+const v3KickStore = createStore({ persist: false });
+v3KickStore.setPlayers(['局主', '阿强']);
+v3KickStore.applyRemoteSnapshot({
+  players: [
+    { id: 'p1', name: '局主', seat: 1, rebuys: 0, eliminated: false, place: null },
+    { id: 'p2', name: '阿强', seat: 2, rebuys: 0, eliminated: false, place: null, clientId: v3KickCid, source: 'qr' },
+  ],
+  nextPlayerId: 3,
+  nextSeat: 3,
+});
+const v3KickMeta = {
+  processedJoins: {
+    [v3KickCid]: { lastSeq: 1, outcome: 'seated', playerId: 'p2', reason: null, at: 1 },
+  },
+  kickedClients: {},
+  ctrlVerifier: v3VerifierA,
+  processedCmds: {},
+  cmdAcks: {},
+  remotePresence: {},
+};
+const v3KickCtrl = createSyncController({
+  role: 'host',
+  roomCode: v3RoomCode,
+  getState: () => v3KickStore.getState(),
+  getSyncMeta: () => v3KickMeta,
+  getRemoteSecret: () => v3SecretA,
+});
+const v3KickNow = 1798530800000;
+const v3KickCmdRow = v3TtlRow({
+  seq: 1,
+  type: 'player.remove',
+  payload: { playerId: 'p2' },
+  sentAt: v3KickNow,
+  serverSentAtMs: v3KickNow,
+  hostSentAtMs: v3KickNow,
+});
+const v3KickRes = reconcileRemoteCommands({
+  cmdRows: [v3KickCmdRow],
+  syncMeta: v3KickMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3KickNow,
+  hostOffsetMs: 0,
+  executeCommand: (cmd, ctx) => {
+    const player = v3KickStore.getState().players.find((p) => p.id === cmd.payload.playerId);
+    if (!player) return { ok: false, code: 'PLAYER_NOT_FOUND', message: '找不到该玩家' };
+    if (player.clientId) {
+      const kicked = sanitizeSyncMeta(v3KickCtrl.kickFold(ctx.syncMeta, player.clientId));
+      ctx.syncMeta.kickedClients = kicked.kickedClients;
+    }
+    v3KickStore.removePlayer(player.id);
+    return { ok: true, message: `已移除 ${player.name}` };
+  },
+});
+assertEq(v3KickRes.executedCount, 1, '远程 player.remove 指令执行成功');
+assert(!v3KickStore.getState().players.some((p) => p.id === 'p2'), '远程 player.remove 后玩家已从 store 移除');
+assertEq(v3KickRes.syncMeta.kickedClients[v3KickCid]?.minJoinSeq, 2, '远程移除扫码玩家联动 kickFold 写入 kickedClients');
+const v3KickReplayJoin = reconcileJoinRequests({
+  state: v3KickStore.getState(),
+  syncMeta: v3KickRes.syncMeta,
+  joinRows: [{
+    room_id: buildJoinRowId(v3RoomCode, v3KickCid),
+    payload: { v: 2, type: 'join', roomCode: v3RoomCode, clientId: v3KickCid, nickname: '阿强', joinSeq: 1, requestedAt: v3KickNow - 1000 },
+    updated_at: new Date(v3KickNow - 1000).toISOString(),
+  }],
+  roomCode: v3RoomCode,
+  nowMs: v3KickNow + 100,
+  joinOpen: true,
+});
+assert(
+  !v3KickReplayJoin.stateChanged && !v3KickReplayJoin.state.players.some((p) => p.clientId === v3KickCid),
+  '远程移除后旧 psng:join 行重放该扫码玩家绝不复活',
+);
+assertEq(v3KickReplayJoin.decisions[0]?.reason, 'KICKED', '被踢玩家旧 join 行判定 blocked/KICKED');
+v3KickCtrl.destroy();
+
+/* ------------------------------------------------------------------ */
+console.log('\n[27] 远程结算发布（模式 A/B）与 bindPlayerClient');
+/* ------------------------------------------------------------------ */
+const v3BindStore = createStore({ persist: false });
+v3BindStore.setPlayers(['甲', '乙', '丙']);
+const v3BindCidA = 'c8K3M9Q2N4';
+const v3BindCidB = 'c9K3M9Q2N4';
+const v3BindRes1 = v3BindStore.bindPlayerClient('p1', v3BindCidA);
+assert(v3BindRes1.ok, 'bindPlayerClient 正常绑定座位');
+assertEq(v3BindStore.getState().players.find((p) => p.id === 'p1')?.clientId, v3BindCidA, '绑定写入 player.clientId');
+assertEq(v3BindStore.bindPlayerClient('p1', 'bad').error, '无效的设备标识', 'bindPlayerClient 校验无效设备标识');
+assertEq(v3BindStore.bindPlayerClient('p9', v3BindCidA).error, '找不到该玩家', 'bindPlayerClient 找不到玩家');
+assertEq(v3BindStore.bindPlayerClient('p2', v3BindCidA).error, '你已绑定其他座位', 'bindPlayerClient 防一机多座');
+assertEq(v3BindStore.bindPlayerClient('p1', v3BindCidB).error, '该座位已绑定其他设备', 'bindPlayerClient 防抢占已绑定座位');
+assert(v3BindStore.bindPlayerClient('p1', v3BindCidA).ok, 'bindPlayerClient 同设备重复绑定幂等成功');
+const v3BindBill = settleModeA({
+  players: [
+    { id: 'p1', name: '甲', rebuys: 0, place: 1 },
+    { id: 'p2', name: '乙', rebuys: 0, place: 2 },
+    { id: 'p3', name: '丙', rebuys: 0, place: 3 },
+  ],
+  buyIn: 100,
+  prizeSplit: { first: 50, second: 20, fund: 30 },
+  hostId: 'p1',
+});
+v3BindStore.setPublishedSettlement({ ...v3BindBill, publishedAt: v3KickNow });
+assert(v3BindStore.bindPlayerClient('p2', v3BindCidB).ok, 'bindPlayerClient 绑定新座位成功');
+assertEq(v3BindStore.getState().publishedSettlement?.mode, 'A', 'bindPlayerClient 不误清已发布 publishedSettlement');
+assert(
+  v3BindStore.bindPlayerClient('p2', null).ok
+  && !('clientId' in v3BindStore.getState().players.find((p) => p.id === 'p2')),
+  'bindPlayerClient 传 null 解绑并删除 clientId',
+);
+const v3SettleAStore = createStore({ persist: false });
+v3SettleAStore.setPlayers(['甲', '乙', '丙']);
+assert(v3SettleAStore.updateSettings({ hostId: 'p2' }).ok, '远程模式 A 前置：切换收款局主 hostId=p2');
+v3SettleAStore.eliminate('p3');
+assert(!v3SettleAStore.getState().finished, '剩 2 名存活玩家时尚未封冠');
+const v3SettleAAlive = v3SettleAStore.getState().players.filter((p) => !p.eliminated);
+const v3ChampPick = v3SettleAAlive[0].id;
+const v3SecondPick = v3SettleAAlive[1].id;
+const v3ElimPick = v3SettleAStore.eliminate(v3SecondPick);
+assert(v3ElimPick.ok && v3SettleAStore.getState().finished, '远程单挑指定自动淘汰亚军完成封冠');
+assertEq(v3SettleAStore.getState().championId, v3ChampPick, '指定冠军写入 championId');
+const v3SettleAResult = settleModeA({
+  players: v3SettleAStore.getState().players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys, place: p.place })),
+  buyIn: v3SettleAStore.getState().settings.buyIn,
+  prizeSplit: v3SettleAStore.getState().settings.prizeSplit,
+  rebuyToFund: v3SettleAStore.getState().settings.rebuyToFund,
+  hostId: v3SettleAStore.getState().settings.hostId,
+});
+assert(
+  v3SettleAStore.setPublishedSettlement({ ...v3SettleAResult, publishedAt: v3KickNow }).ok
+  && v3SettleAStore.getState().publishedSettlement?.mode === 'A',
+  '远程模式 A 成功生成并写入 publishedSettlement',
+);
+assertEq(v3SettleAStore.getState().publishedSettlement?.transfers.host.id, 'p2', '远程模式 A 携带切换后的收款局主 hostId');
+assertEq(
+  v3SettleAStore.getState().publishedSettlement?.players.find((p) => p.place === 1)?.id,
+  v3ChampPick,
+  '远程模式 A 冠军与单挑指定一致',
+);
+const v3SettleBStore = createStore({ persist: false });
+v3SettleBStore.setPlayers(['A', 'B', 'C', 'D', 'E', 'F']);
+const v3SettleBChipsOk = [
+  { id: 'p1', name: 'A', stack: 30000 },
+  { id: 'p2', name: 'B', stack: 30000 },
+  { id: 'p3', name: 'C', stack: 20000 },
+  { id: 'p4', name: 'D', stack: 20000 },
+  { id: 'p5', name: 'E', stack: 10000 },
+  { id: 'p6', name: 'F', stack: 10000 },
+];
+for (const method of ['chip', 'icm']) {
+  const resultB = settleModeB({
+    players: v3SettleBStore.getState().players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys })),
+    buyIn: 100,
+    prizeSplit: { first: 50, second: 20, fund: 30 },
+    rebuyToFund: false,
+    hostId: 'p1',
+    chips: v3SettleBChipsOk,
+    startingStack: 20000,
+    method,
+  });
+  assertEq(resultB.mode, 'B', `远程模式 B ${method} 筹码守恒结算成功`);
+  v3SettleBStore.setPublishedSettlement({ ...resultB, publishedAt: v3KickNow });
+  assertEq(
+    v3SettleBStore.getState().publishedSettlement?.method,
+    method === 'icm' ? 'icm' : 'chip',
+    `远程模式 B ${method} 写入 publishedSettlement`,
+  );
+}
+const v3SettleBPubBefore = JSON.stringify(v3SettleBStore.getState().publishedSettlement);
+const v3SettleBMismatchStacks = v3SettleBChipsOk.map((item) => (
+  item.id === 'p1' ? { ...item, stack: 25000 } : item
+));
+const v3SettleBMismatchRow = v3TtlRow({
+  seq: 1,
+  type: 'settlement.publishB',
+  payload: { hostId: 'p1', method: 'chip', stacks: v3SettleBMismatchStacks },
+  sentAt: v3KickNow,
+  serverSentAtMs: v3KickNow,
+  hostSentAtMs: v3KickNow,
+});
+const v3SettleBMismatchRes = reconcileRemoteCommands({
+  cmdRows: [v3SettleBMismatchRow],
+  syncMeta: v3QueueMeta,
+  roomCode: v3RoomCode,
+  remoteSecret: v3SecretA,
+  nowMs: v3KickNow,
+  hostOffsetMs: 0,
+  executeCommand: (cmd) => {
+    try {
+      settleModeB({
+        players: v3SettleBStore.getState().players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys })),
+        buyIn: 100,
+        prizeSplit: { first: 50, second: 20, fund: 30 },
+        rebuyToFund: false,
+        hostId: 'p1',
+        chips: cmd.payload.stacks,
+        startingStack: 20000,
+        method: 'chip',
+      });
+      return { ok: true, message: '已向全桌发布模式 B 结算账单' };
+    } catch (e) {
+      return { ok: false, code: e.code || 'SETTLE_B_FAILED', message: e.message };
+    }
+  },
+});
+const v3SettleBAck = v3SettleBMismatchRes.syncMeta.cmdAcks[v3QCidA];
+assertEq(v3SettleBAck.ok, false, '模式 B 筹码不守恒回执 ok=false');
+assertEq(v3SettleBAck.code, 'STACK_MISMATCH', '模式 B 筹码不守恒回执 STACK_MISMATCH');
+assertEq(
+  v3SettleBAck.message,
+  '筹码总数与场上总筹码不一致：填写合计 115000，场上总筹码 120000，差额 -5000',
+  '模式 B 筹码不守恒返回含精确差额的报错文案',
+);
+assertEq(JSON.stringify(v3SettleBStore.getState().publishedSettlement), v3SettleBPubBefore, '模式 B 失败不覆盖已发布账单');
+const v3SettingsStore = createStore({ persist: false });
+v3SettingsStore.setPlayers(['甲', '乙']);
+const v3SoundBefore = v3SettingsStore.getState().settings.soundEnabled;
+const v3VoiceBefore = v3SettingsStore.getState().settings.voiceEnabled;
+const v3CleanSettingsPatch = {
+  tournamentName: '遥控改名局',
+  buyIn: 200,
+  startingStack: 20000,
+  maxRebuys: 2,
+  defaultSeats: 6,
+  prizeSplit: { first: 50, second: 20, fund: 30 },
+  rebuyToFund: false,
+  autoAdvance: true,
+};
+const v3SettingsRes = v3SettingsStore.updateSettings(v3CleanSettingsPatch);
+assert(v3SettingsRes.ok, 'settings.update 白名单字段更新成功');
+assertEq(v3SettingsStore.getState().settings.buyIn, 200, 'settings.update 更新 buyIn');
+assertEq(v3SettingsStore.getState().settings.tournamentName, '遥控改名局', 'settings.update 更新局名');
+assertEq(v3SettingsStore.getState().settings.soundEnabled, v3SoundBefore, 'settings.update 白名单剥离不影响大屏 soundEnabled');
+assertEq(v3SettingsStore.getState().settings.voiceEnabled, v3VoiceBefore, 'settings.update 白名单剥离不影响大屏 voiceEnabled');
+assert(
+  appSource.includes('REMOTE_SETTINGS_WHITELIST') && /显式剥离 soundEnabled \/ voiceEnabled/.test(appSource),
+  'app.js 的 settings.update 显式白名单并剥离 soundEnabled / voiceEnabled',
+);
+
+/* ------------------------------------------------------------------ */
+console.log('\n[28] 三角色守卫、防偷扫 UI 与离线死锁探测静态断言');
+/* ------------------------------------------------------------------ */
+assertEq(STATE_VERSION, 3, 'STATE_VERSION 保持 3 不变');
+for (const token of [
+  'stripCtrlParamFromUrl',
+  'history.replaceState',
+  'downgradeRemoteToGuest',
+  'resetRemoteSecretFlow',
+  'executeHostRemoteCommand',
+  'REMOTE_CMD_TIMEOUT_MS',
+  'REMOTE_HOST_STALE_MS',
+  'remote.hello',
+  'timer.setRunning',
+  'timer.prev',
+  'timer.next',
+  'timer.adjust',
+  'player.add',
+  'player.rename',
+  'player.remove',
+  'player.rebuy',
+  'player.eliminate',
+  'player.bindClient',
+  'seats.fill',
+  'seats.randomize',
+  'seats.drawBtn',
+  'room.setJoinOpen',
+  'action.undo',
+  'tournament.reset',
+  'settlement.publishA',
+  'settlement.publishB',
+  'settings.update',
+]) {
+  assert(appSource.includes(token), `app.js 包含 v3 实现：${token}`);
+}
+assert(appSource.includes('REMOTE_QR_MASK_MS = 30000'), 'app.js 定义 30 秒自动遮盖常量');
+assert(appSource.includes("document.body.dataset.role = 'remote'"), 'app.js 支持遥控角色 body[data-role=remote]');
+assert(appSource.includes('REMOTE_AUTH_KEY') && appSource.includes('poker-sng/remote-auth'), 'app.js 本地存储键 poker-sng/remote-auth');
+assert(/case 'player\.remove'[\s\S]{0,900}kickFold\([\s\S]{0,400}persistHostRuntimeRecord\(\)/.test(appSource), 'executeHostRemoteCommand 的 player.remove 联动 kickFold + persistHostRuntimeRecord');
+assert(/function\s+downgradeRemoteToGuest[\s\S]{0,900}clearRemoteAuth\(/.test(appSource), 'downgradeRemoteToGuest 清除本机遥控凭证');
+assert(/function\s+downgradeRemoteToGuest[\s\S]{0,1600}startGuestSync\(/.test(appSource), 'downgradeRemoteToGuest 平滑重建观众同步控制器');
+assert(/function\s+resetRemoteSecretFlow[\s\S]{0,900}remotePresence:\s*\{\}/.test(appSource), 'resetRemoteSecretFlow 清空 remotePresence 保留 processedCmds');
+assert(/function\s+resetRemoteSecretFlow[\s\S]{0,1200}pushNow\(\)/.test(appSource), 'resetRemoteSecretFlow 立即直推新指纹');
+assert(appSource.includes('renderRemoteModeAPick') && appSource.includes('remoteChampionPick') && appSource.includes('remoteModeAPick'), 'app.js 含单挑快捷选冠渲染');
+for (const id of ['remoteStaleAlert', 'remoteQuickBar', 'btnRemoteUndo', 'btnRemoteJoinLock', 'remotePendingBadge', 'remoteModeAPick']) {
+  assert(htmlSource.includes(`id="${id}"`), `index.html 含 #${id}`);
+}
+assertEq(findUnqualifiedPanelSelectors(cssSource).length, 0, 'css/style.css 保持零裸 .panel 选择器');
+for (const token of [
+  '.guest-bar.is-remote',
+  '.remote-qr-wrap.is-masked',
+  '.remote-stale-alert',
+  'body[data-role="remote"]',
+  '.remote-quick-bar',
+  'body[data-role="remote"] #btnRoom',
+  'body[data-role="remote"] .host-only-setting',
+  '.remote-qr-overlay',
+  '.room-mode-tabs',
+  '.remote-mode-a-pick',
+]) {
+  assert(cssSource.includes(token), `css/style.css 含 v3 样式：${token}`);
+}
+assert(/const CACHE_NAME = 'poker-sng-v3';/.test(swSource), 'sw.js 升级 CACHE_NAME=poker-sng-v3');
+const v3SwUrlsFinal = swSource.match(/PRECACHE_URLS\s*=\s*\[([\s\S]*?)\]/);
+const v3SwUrlList = v3SwUrlsFinal ? [...v3SwUrlsFinal[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]) : [];
+assertEq(v3SwUrlList.length, 13, 'sw.js 保持 13 项预缓存');
+assert(v3SwUrlList.every((u) => u.startsWith('./')), 'sw.js 13 项预缓存均为 ./ 相对路径');
+assert(swSource.includes('if (url.origin !== self.location.origin) return;'), 'sw.js 保持跨域直通放行');
+assert(swSource.includes("caches.match('./index.html')"), 'sw.js 保持 ?room= 导航离线回退 ./index.html');
+const v3SyncSource = readFileSync(join(ROOT, 'js/sync.js'), 'utf8');
+assert(!/Authorization\s*:/.test(v3SyncSource) && !/method:\s*['"]DELETE['"]/.test(v3SyncSource), 'sync.js 仅 apikey 且不依赖 DELETE');
+assert(!/^export\s+default\b/m.test(v3SyncSource) && !/^import\s+\*\s+as\b/m.test(v3SyncSource), 'sync.js 无 export default / import * as');
+const v3JsFiles = readdirSync(join(ROOT, 'js')).filter((f) => f.endsWith('.js')).sort();
+assertEq(v3JsFiles.length, 8, '不新增独立 JS 文件（保持现有 8 模块）');
+assertEq(v3JsFiles.join(','), 'app.js,audio.js,config.js,qrcode.js,settlement.js,store.js,sync.js,timer.js', '8 个模块文件清单稳定');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[29] 离线单文件构建回归');
+/* ------------------------------------------------------------------ */
+const v3BuildRunFinal = spawnSync(process.execPath, [join(ROOT, 'scripts/build-offline.mjs')], {
+  cwd: ROOT,
+  encoding: 'utf8',
+});
+assertEq(v3BuildRunFinal.status, 0, 'scripts/build-offline.mjs 在 Windows/Node 下退出码 0');
+const v3OfflineFinal = readFileSync(offlinePath, 'utf8');
+assert(!v3OfflineFinal.includes('\r'), '离线单文件 LF 换行归一化无 CR 残留');
+assert(!v3OfflineFinal.includes('<script type="module"'), '离线单文件不含 type=module');
+assert(!/^export\s+/m.test(v3OfflineFinal), '离线 IIFE 无残留 export 语句');
+assert(
+  v3OfflineFinal.includes('function computeCtrlVerifier')
+  && v3OfflineFinal.includes('function reconcileRemoteCommands')
+  && v3OfflineFinal.includes('function generateRemoteSecret'),
+  '离线单文件包含 computeCtrlVerifier / reconcileRemoteCommands / generateRemoteSecret',
+);
+assert(
+  v3OfflineFinal.includes('function stripCtrlParamFromUrl')
+  && v3OfflineFinal.includes('function verifyCtrlSecret')
+  && v3OfflineFinal.includes('bindPlayerClient(id, clientId)'),
+  '离线单文件包含 URL 擦除、指纹校验与 bindPlayerClient',
+);
+const v3OfflineIife = v3OfflineFinal.match(/<script>\s*(\(function\(\)\{[\s\S]*?\}\)\(\);)\s*<\/script>/);
+assert(Boolean(v3OfflineIife), '可提取离线单文件内联 IIFE 脚本');
+let v3OfflineIifeErr = null;
+if (v3OfflineIife) {
+  try {
+    new Function(v3OfflineIife[1]);
+  } catch (e) {
+    v3OfflineIifeErr = e;
+  }
+}
+assert(!v3OfflineIifeErr, `离线 IIFE new Function 零语法/重名错误${v3OfflineIifeErr ? `（${v3OfflineIifeErr.message}）` : ''}`);
+assert(
+  v3OfflineFinal.includes('/* ==== js/sync.js ==== */') && v3OfflineFinal.includes('/* ==== js/app.js ==== */'),
+  '离线单文件按 8 模块顺序内联 sync.js 与 app.js',
+);
+
+/* ------------------------------------------------------------------ */
+console.log('\n[30] [P1-1] 根路径刷新恢复 + P2 优化回归（app.js VM 行为断言）');
+/* ------------------------------------------------------------------ */
+const v3VmModuleOrder = [
+  'js/config.js',
+  'js/settlement.js',
+  'js/timer.js',
+  'js/audio.js',
+  'js/qrcode.js',
+  'js/sync.js',
+  'js/store.js',
+  'js/app.js',
+];
+const v3VmBundleSource = v3VmModuleOrder.map((rel) => (
+  `/* ==== ${rel} ==== */\n${readFileSync(join(ROOT, rel), 'utf8')
+    .replace(/import\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"]\s*;?/g, '')
+    .replace(/^export\s+/gm, '')}`
+)).join('\n\n');
+
+function v3VmMakeElement(id = '') {
+  const listeners = new Map();
+  const classes = new Set();
+  const element = {
+    id,
+    hidden: true,
+    textContent: '',
+    innerHTML: '',
+    className: '',
+    value: '',
+    checked: false,
+    disabled: false,
+    tagName: 'DIV',
+    dataset: {},
+    style: {},
+    classList: {
+      add(...names) { names.forEach((name) => classes.add(name)); },
+      remove(...names) { names.forEach((name) => classes.delete(name)); },
+      toggle(name, force) {
+        if (force === undefined) {
+          if (classes.has(name)) {
+            classes.delete(name);
+            return false;
+          }
+          classes.add(name);
+          return true;
+        }
+        if (force) classes.add(name);
+        else classes.delete(name);
+        return Boolean(force);
+      },
+      contains(name) { return classes.has(name); },
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners.get(type);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of [...(listeners.get(type) || [])]) {
+        fn({ target: element, preventDefault() {}, ...event });
+      }
+    },
+    querySelector() { return v3VmMakeElement(); },
+    querySelectorAll() { return []; },
+    appendChild() {},
+    remove() {},
+    focus() {},
+    select() {},
+    closest() { return null; },
+    contains() { return false; },
+    setAttribute() {},
+    getAttribute() { return null; },
+    getBoundingClientRect() { return { width: 0, height: 0, top: 0, left: 0 }; },
+  };
+  return element;
+}
+
+function v3VmCreateStorage(seed = {}) {
+  const map = new Map(Object.entries(seed));
+  return {
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) { map.set(key, String(value)); },
+    removeItem(key) { map.delete(key); },
+  };
+}
+
+function v3VmCreateDocument() {
+  const byId = new Map();
+  return {
+    hidden: false,
+    activeElement: null,
+    body: v3VmMakeElement('body'),
+    documentElement: v3VmMakeElement('html'),
+    fullscreenElement: null,
+    querySelector(selector) { return v3VmMakeElement(String(selector)); },
+    querySelectorAll() { return []; },
+    getElementById(id) {
+      if (!byId.has(id)) byId.set(id, v3VmMakeElement(String(id)));
+      return byId.get(id);
+    },
+    createElement(tag) {
+      const node = v3VmMakeElement();
+      node.tagName = String(tag || 'div').toUpperCase();
+      return node;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    execCommand() { return true; },
+  };
+}
+
+function v3VmOkResponse(payload = []) {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: async () => JSON.stringify(payload),
+  };
+}
+
+function v3VmLoadApp({
+  search = '',
+  protocol = 'https:',
+  offline = false,
+  storageSeed = {},
+} = {}) {
+  const storage = v3VmCreateStorage(storageSeed);
+  const fetchCalls = [];
+  const doc = v3VmCreateDocument();
+  const loc = {
+    search,
+    protocol,
+    href: `https://poker-sng.test/${search}`,
+    pathname: '/',
+    replace(next) { this.href = String(next); },
+  };
+  let timerSeq = 0;
+  const fakeSetTimeout = () => {
+    timerSeq += 1;
+    return timerSeq;
+  };
+  const fakeClearTimeout = () => {};
+  const sandbox = {
+    console,
+    document: doc,
+    location: loc,
+    history: { replaceState() {} },
+    localStorage: storage,
+    sessionStorage: storage,
+    navigator: { onLine: true, clipboard: null },
+    window: {
+      __OFFLINE_SINGLE__: offline,
+      location: loc,
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia() { return { matches: false }; },
+    },
+    fetch: (url, init = {}) => {
+      fetchCalls.push({ url: String(url), method: init.method || 'GET', body: init.body });
+      return Promise.resolve(v3VmOkResponse([]));
+    },
+    URLSearchParams: globalThis.URLSearchParams,
+    URL: globalThis.URL,
+    AbortController: globalThis.AbortController,
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    setInterval: fakeSetTimeout,
+    clearInterval: fakeClearTimeout,
+    crypto: globalThis.crypto,
+    structuredClone: globalThis.structuredClone,
+  };
+  let captured = null;
+  sandbox.__capture = (exports) => { captured = exports; };
+  const context = createContext(sandbox);
+  const exportSnippet = `
+__capture({
+  ROLE_INFO, syncRuntime, store, el,
+  detectRole, restoreHostRoomOnInit, downgradeRemoteToGuest,
+  collectRemoteStacks, renderRemotePresenceHtml, executeHostRemoteCommand,
+});
+`;
+  runInContext(
+    `'use strict';\n(function(){\n${v3VmBundleSource}\n${exportSnippet}\n})();`,
+    context,
+    { filename: 'app-vm-bundle.js' },
+  );
+  return { exports: captured, fetchCalls, storage, document: doc, sandbox };
+}
+
+const v3VmRoomCode = 'H7N2Q4';
+const v3VmHostKey = 'poker-sng/host-room';
+const v3VmHostToken = 'H7N2Q4HOSTTOKEN1234567890ABCDEFGH';
+const v3VmRecent = Date.now() - 60 * 60 * 1000;
+const v3VmCidJoin = 'c666666666';
+const v3VmCidKick = 'c999999999';
+const v3VmCidCmd = 'c777777777';
+const v3VmCidPresence = 'c888888888';
+const v3VmOldRecord = {
+  roomCode: v3VmRoomCode,
+  hostToken: v3VmHostToken,
+  hostDeviceId: 'hdTEST12345',
+  hostTabId: 'htTEST123',
+  seq: 7,
+  joinOpen: true,
+  autoLockAfterRebuy: true,
+  autoLockTriggered: false,
+  createdAt: v3VmRecent,
+  status: 'active',
+  closedAt: null,
+  syncMeta: {
+    processedJoins: {
+      [v3VmCidJoin]: { lastSeq: 2, outcome: 'seated', playerId: 'p2', reason: null, at: v3VmRecent },
+    },
+    kickedClients: {
+      [v3VmCidKick]: { minJoinSeq: 4, kickedAt: v3VmRecent, reason: 'kicked' },
+    },
+    processedCmds: {
+      [v3VmCidCmd]: { lastSeq: 3, at: v3VmRecent },
+    },
+    cmdAcks: {
+      [v3VmCidCmd]: { lastSeq: 3, ok: true, code: null, type: 'timer.prev', message: 'ok', at: v3VmRecent, results: [] },
+    },
+  },
+};
+
+// 30.1 [P1-1] 根路径无 ?room=：旧 v2 缺 remoteSecret 的活跃未超期记录恢复房间、补齐密钥、保留 syncMeta
+assert(!Object.prototype.hasOwnProperty.call(v3VmOldRecord, 'remoteSecret'), '构造旧 v2 host-room 记录确实缺少 remoteSecret 字段');
+const v3VmActive = v3VmLoadApp({ storageSeed: { [v3VmHostKey]: JSON.stringify(v3VmOldRecord) } });
+const v3VmActiveExp = v3VmActive.exports;
+assertEq(v3VmActiveExp.ROLE_INFO.role, 'host', '根路径刷新：无 ?room= 时仍识别为局主角色');
+assertEq(v3VmActiveExp.ROLE_INFO.roomCode, v3VmRoomCode, '根路径刷新：从本机 host-room 记录恢复房间码');
+assertEq(v3VmActiveExp.ROLE_INFO.invalidRoomParam, false, '根路径刷新：不误报 invalidRoomParam');
+assert(Boolean(v3VmActiveExp.syncRuntime.controller), '根路径刷新：重新创建并启动局主同步控制器');
+assert(
+  v3VmActive.fetchCalls.length > 0
+  && v3VmActive.fetchCalls.some((call) => call.url.startsWith(SYNC_ENDPOINT)),
+  '根路径刷新：控制器向同步端点发起恢复请求（联机房间恢复）',
+);
+assertEq(v3VmActiveExp.syncRuntime.roomCode, v3VmRoomCode, '根路径刷新：syncRuntime.roomCode 回填 host-room 房间码');
+assertEq(v3VmActiveExp.syncRuntime.hostToken, v3VmHostToken, '根路径刷新：syncRuntime.hostToken 回填');
+const v3VmRestoredSecret = v3VmActiveExp.syncRuntime.remoteSecret;
+assert(isValidRemoteSecret(v3VmRestoredSecret), '旧 v2 记录缺 remoteSecret 时刷新自动补齐合法遥控密钥');
+assert(
+  verifyCtrlSecret(v3VmRoomCode, v3VmRestoredSecret, v3VmActiveExp.syncRuntime.syncMeta.ctrlVerifier),
+  '刷新补齐的 remoteSecret 与 syncMeta.ctrlVerifier 互相校验通过',
+);
+assertEq(
+  v3VmActiveExp.syncRuntime.syncMeta.processedJoins[v3VmCidJoin]?.lastSeq,
+  2,
+  '根路径刷新保留 syncMeta.processedJoins',
+);
+assertEq(
+  v3VmActiveExp.syncRuntime.syncMeta.kickedClients[v3VmCidKick]?.minJoinSeq,
+  4,
+  '根路径刷新保留 syncMeta.kickedClients',
+);
+assertEq(
+  v3VmActiveExp.syncRuntime.syncMeta.processedCmds[v3VmCidCmd]?.lastSeq,
+  3,
+  '根路径刷新保留 syncMeta.processedCmds 水位',
+);
+assertEq(
+  v3VmActiveExp.syncRuntime.syncMeta.cmdAcks[v3VmCidCmd]?.type,
+  'timer.prev',
+  '根路径刷新保留 syncMeta.cmdAcks 回执',
+);
+const v3VmPersistedRecord = JSON.parse(v3VmActive.storage.getItem(v3VmHostKey) || 'null');
+assert(
+  Boolean(v3VmPersistedRecord) && v3VmPersistedRecord.remoteSecret === v3VmRestoredSecret,
+  '根路径刷新将补齐的 remoteSecret 立即回写本机 host-room 记录',
+);
+assertEq(
+  v3VmPersistedRecord?.syncMeta?.ctrlVerifier,
+  v3VmActiveExp.syncRuntime.syncMeta.ctrlVerifier,
+  '根路径刷新持久化 syncMeta.ctrlVerifier 指纹',
+);
+assertEq(
+  v3VmPersistedRecord?.syncMeta?.processedCmds?.[v3VmCidCmd]?.lastSeq,
+  3,
+  '根路径刷新持久化 processedCmds 供后续刷新幂等恢复',
+);
+
+// 30.2 [P1-1] closed / 超过 24h / 无记录：清理记录并保持纯单机零网络请求
+const v3VmClosed = v3VmLoadApp({
+  storageSeed: { [v3VmHostKey]: JSON.stringify({ ...v3VmOldRecord, status: 'closed', closedAt: v3VmRecent }) },
+});
+assertEq(v3VmClosed.exports.ROLE_INFO.role, 'host', '已关闭记录：保持局主单机角色');
+assertEq(v3VmClosed.exports.ROLE_INFO.roomCode, '', '已关闭记录：根路径刷新不恢复房间码');
+assertEq(v3VmClosed.exports.ROLE_INFO.hostRecord, null, '已关闭记录：detectRole 不返回 hostRecord');
+assertEq(v3VmClosed.storage.getItem(v3VmHostKey), null, '已关闭记录：清理本机 host-room 记录');
+assertEq(v3VmClosed.fetchCalls.length, 0, '已关闭记录：根路径刷新零网络请求');
+assertEq(v3VmClosed.exports.syncRuntime.controller, null, '已关闭记录：不创建同步控制器');
+
+const v3VmExpiredSeed = {
+  ...v3VmOldRecord,
+  createdAt: Date.now() - SYNC_ROOM_TTL_MS - 60 * 1000,
+};
+const v3VmExpired = v3VmLoadApp({ storageSeed: { [v3VmHostKey]: JSON.stringify(v3VmExpiredSeed) } });
+assertEq(v3VmExpired.exports.ROLE_INFO.role, 'host', '超过 24h 记录：保持局主单机角色');
+assertEq(v3VmExpired.exports.ROLE_INFO.roomCode, '', '超过 24h 记录：根路径刷新不恢复房间码');
+assertEq(v3VmExpired.exports.ROLE_INFO.hostRecord, null, '超过 24h 记录：detectRole 不返回 hostRecord');
+assertEq(v3VmExpired.storage.getItem(v3VmHostKey), null, '超过 24h 记录：清理本机 host-room 记录');
+assertEq(v3VmExpired.fetchCalls.length, 0, '超过 24h 记录：根路径刷新零网络请求');
+assertEq(v3VmExpired.exports.syncRuntime.controller, null, '超过 24h 记录：不创建同步控制器');
+
+const v3VmNoRecord = v3VmLoadApp({});
+assertEq(v3VmNoRecord.exports.ROLE_INFO.role, 'host', '无记录：根路径进入局主单机模式');
+assertEq(v3VmNoRecord.exports.ROLE_INFO.roomCode, '', '无记录：房间码为空');
+assertEq(v3VmNoRecord.exports.ROLE_INFO.hostRecord, null, '无记录：hostRecord 为 null');
+assertEq(v3VmNoRecord.storage.getItem(v3VmHostKey), null, '无记录：不写入 host-room 记录');
+assertEq(v3VmNoRecord.fetchCalls.length, 0, '无记录：根路径刷新零网络请求');
+assertEq(v3VmNoRecord.exports.syncRuntime.controller, null, '无记录：不创建同步控制器');
+
+const v3VmExpiredForRestore = {
+  ...v3VmOldRecord,
+  createdAt: Date.now() - SYNC_ROOM_TTL_MS - 60 * 1000,
+};
+v3VmNoRecord.exports.ROLE_INFO.hostRecord = v3VmExpiredForRestore;
+v3VmNoRecord.storage.setItem(v3VmHostKey, JSON.stringify(v3VmExpiredForRestore));
+v3VmNoRecord.exports.restoreHostRoomOnInit();
+assertEq(v3VmNoRecord.storage.getItem(v3VmHostKey), null, 'restoreHostRoomOnInit 同样按 24h TTL 清理过期记录');
+assertEq(v3VmNoRecord.exports.syncRuntime.controller, null, 'restoreHostRoomOnInit 遇超期记录不创建控制器');
+assertEq(v3VmNoRecord.fetchCalls.length, 0, 'restoreHostRoomOnInit 遇超期记录保持零网络请求');
+
+const v3VmOffline = v3VmLoadApp({
+  offline: true,
+  protocol: 'file:',
+  storageSeed: { [v3VmHostKey]: JSON.stringify(v3VmOldRecord) },
+});
+assertEq(v3VmOffline.fetchCalls.length, 0, '离线单文件即使残留活跃 host-room 记录也零网络请求');
+assertEq(v3VmOffline.exports.syncRuntime.controller, null, '离线单文件不创建同步控制器');
+
+// 30.3 [P1-1] 静态结构断言
+assert(
+  /function detectRole\(\) \{[\s\S]*?const hostRecord = readHostRoomRecord\(\);[\s\S]*?if \(!code\) \{[\s\S]*?hostRecord\.status !== 'closed'[\s\S]*?Date\.now\(\) - Number\(hostRecord\.createdAt \|\| 0\) <= SYNC_ROOM_TTL_MS[\s\S]*?if \(hostRecord\) clearHostRoomRecord\(\);/.test(appSource),
+  'detectRole 在根路径分支读取并校验 host-room 记录（未关闭且未超 24h）',
+);
+assert(
+  /function restoreHostRoomOnInit\(\) \{[\s\S]*?Date\.now\(\) - Number\(record\.createdAt \|\| 0\) > SYNC_ROOM_TTL_MS[\s\S]*?clearHostRoomRecord\(\);/.test(appSource),
+  'restoreHostRoomOnInit 同步校验 24h TTL 并清理过期记录',
+);
+
+// 30.4 P2-1 settlement.publishB 先用目标 hostId 校验再落库发布
+const v3VmHost = v3VmLoadApp({});
+const v3VmHostExp = v3VmHost.exports;
+v3VmHostExp.store.setPlayers(['A', 'B', 'C', 'D', 'E', 'F']);
+v3VmHostExp.store.updateSettings({ hostId: 'p1' });
+const v3VmStacks = [
+  { id: 'p1', stack: 30000 },
+  { id: 'p2', stack: 30000 },
+  { id: 'p3', stack: 20000 },
+  { id: 'p4', stack: 20000 },
+  { id: 'p5', stack: 10000 },
+  { id: 'p6', stack: 10000 },
+];
+const v3VmSettleBase = settleModeB({
+  players: v3VmHostExp.store.getState().players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys })),
+  buyIn: v3VmHostExp.store.getState().settings.buyIn,
+  prizeSplit: v3VmHostExp.store.getState().settings.prizeSplit,
+  rebuyToFund: v3VmHostExp.store.getState().settings.rebuyToFund,
+  hostId: 'p1',
+  chips: v3VmStacks.map((item) => ({
+    ...item,
+    name: v3VmHostExp.store.getState().players.find((p) => p.id === item.id)?.name || item.id,
+  })),
+  startingStack: v3VmHostExp.store.getState().settings.startingStack,
+  method: 'chip',
+});
+v3VmHostExp.store.setPublishedSettlement({ ...v3VmSettleBase, publishedAt: Date.now() });
+const v3VmPublishedBefore = JSON.stringify(v3VmHostExp.store.getState().publishedSettlement);
+const v3VmMismatchStacks = v3VmStacks.map((item) => (item.id === 'p1' ? { ...item, stack: 25000 } : item));
+const v3VmPublishFail = v3VmHostExp.executeHostRemoteCommand({
+  type: 'settlement.publishB',
+  payload: { hostId: 'p2', method: 'chip', stacks: v3VmMismatchStacks },
+}, {});
+assertEq(v3VmPublishFail.ok, false, 'publishB 筹码不守恒返回失败');
+assertEq(v3VmPublishFail.code, 'STACK_MISMATCH', 'publishB 筹码不守恒错误码 STACK_MISMATCH');
+assertEq(
+  JSON.stringify(v3VmHostExp.store.getState().publishedSettlement),
+  v3VmPublishedBefore,
+  'publishB 传 STACK_MISMATCH 且切换 hostId 时不清空已有 publishedSettlement',
+);
+assertEq(v3VmHostExp.store.getState().settings.hostId, 'p1', 'publishB 校验失败时不提前改写 hostId');
+const v3VmPublishOk = v3VmHostExp.executeHostRemoteCommand({
+  type: 'settlement.publishB',
+  payload: { hostId: 'p2', method: 'chip', stacks: v3VmStacks },
+}, {});
+assertEq(v3VmPublishOk.ok, true, 'publishB 校验成功后正常发布新账单');
+assertEq(v3VmHostExp.store.getState().settings.hostId, 'p2', 'publishB 成功后写入目标 hostId');
+assertEq(
+  v3VmHostExp.store.getState().publishedSettlement?.transfers?.host?.id,
+  'p2',
+  'publishB 新账单按目标 hostId 生成收款人',
+);
+
+// 30.5 P2-2 downgradeRemoteToGuest 清理内存残留密钥
+const v3VmGuest = v3VmLoadApp({ search: `?room=${v3VmRoomCode}` });
+assertEq(v3VmGuest.exports.ROLE_INFO.role, 'guest', '观众视角加载成功');
+v3VmGuest.exports.syncRuntime.remoteSecret = 'ABCDEFGHJKLM';
+v3VmGuest.exports.downgradeRemoteToGuest('测试降级');
+assertEq(v3VmGuest.exports.syncRuntime.remoteSecret, '', 'downgradeRemoteToGuest 清理 syncRuntime.remoteSecret');
+assertEq(v3VmGuest.exports.ROLE_INFO.role, 'guest', 'downgradeRemoteToGuest 保持观众角色');
+assert(
+  /function downgradeRemoteToGuest[\s\S]{0,1200}syncRuntime\.remoteSecret = '';/.test(appSource),
+  'downgradeRemoteToGuest 源码清理 syncRuntime.remoteSecret',
+);
+
+// 30.6 P2-3 collectRemoteStacks 使用 dataset 匹配，异常 ID 不触发选择器语法错误
+v3VmHostExp.store.applyRemoteSnapshot({
+  players: [
+    { id: 'p"quote', name: '异常引号', seat: 1, rebuys: 0, eliminated: false, place: null },
+    { id: 'p]bracket', name: '异常括号', seat: 2, rebuys: 0, eliminated: false, place: null },
+  ],
+});
+v3VmHostExp.el.stackInputs.querySelectorAll = () => ([
+  { dataset: { stackId: 'p"quote' }, value: '1234' },
+  { dataset: { stackId: 'p]bracket' }, value: '5678' },
+]);
+let v3VmCollectError = null;
+let v3VmCollected = null;
+try {
+  v3VmCollected = v3VmHostExp.collectRemoteStacks();
+} catch (error) {
+  v3VmCollectError = error;
+}
+assertEq(v3VmCollectError, null, 'collectRemoteStacks 对含引号/方括号的异常 ID 不抛选择器语法错误');
+assertEq(v3VmCollected?.[0]?.stack, 1234, 'collectRemoteStacks 按 dataset.stackId 精确匹配异常 ID 输入框（1）');
+assertEq(v3VmCollected?.[1]?.stack, 5678, 'collectRemoteStacks 按 dataset.stackId 精确匹配异常 ID 输入框（2）');
+assert(
+  /function collectRemoteStacks\(\) \{[\s\S]{0,500}querySelectorAll\('input\[data-stack-id\]'\)/.test(appSource),
+  'collectRemoteStacks 改用 querySelectorAll 遍历 dataset.stackId',
+);
+
+// 30.7 P2-4 renderRemotePresenceHtml 按服务器时钟偏移计算活跃时间
+const v3VmPresenceOffset = 3600000;
+v3VmHostExp.syncRuntime.controller = { getClockOffset: () => v3VmPresenceOffset };
+const v3VmPresenceLastSeen = Date.now() + v3VmPresenceOffset - 5000;
+v3VmHostExp.syncRuntime.syncMeta = {
+  ...v3VmHostExp.syncRuntime.syncMeta,
+  remotePresence: {
+    [v3VmCidPresence]: {
+      label: '测试机',
+      connectedAt: v3VmPresenceLastSeen - 60000,
+      lastSeenAt: v3VmPresenceLastSeen,
+    },
+  },
+};
+const v3VmPresenceHtml = v3VmHostExp.renderRemotePresenceHtml();
+assert(
+  v3VmPresenceHtml.endsWith(' · 5 秒前活跃'),
+  'renderRemotePresenceHtml 使用 getClockOffset 对齐服务器时间轴计算相对活跃时间',
+);
+assert(
+  /function renderRemotePresenceHtml\(\) \{[\s\S]{0,800}getClockOffset\?\.\(\)/.test(appSource),
+  'renderRemotePresenceHtml 源码读取 controller.getClockOffset()',
+);
+
+// 30.8 P2-5 #btnRoom 在遥控模式下被双重保险拦截
+const v3VmRemote = v3VmLoadApp({ search: `?room=${v3VmRoomCode}&ctrl=ABCDEFGHJKLM` });
+assertEq(v3VmRemote.exports.ROLE_INFO.role, 'remote', '遥控手机角色加载成功');
+assertEq(v3VmRemote.exports.el.roomModal.hidden, true, '遥控模式初始房间弹窗保持关闭');
+v3VmRemote.exports.el.btnRoom.dispatch('click');
+assertEq(v3VmRemote.exports.el.roomModal.hidden, true, '#btnRoom 遥控模式下点击不再弹出房间弹窗');
+assert(
+  /el\.btnRoom\.addEventListener\('click', \(\) => \{\s*if \(isGuestMode\(\)\) return;\s*if \(isRemoteMode\(\)\) return;/.test(appSource),
+  '#btnRoom 点击监听补充 if (isRemoteMode()) return; 双重防误触保险',
+);
+
+// 30.9 P2-6 hostPollCommands 重入锁与 start() 去除重复调度
+assert(/let cmdPolling = false;/.test(v3SyncSource), 'sync.js 定义 cmdPolling 重入锁状态');
+assert(
+  /async function hostPollCommands\(\) \{[\s\S]{0,400}if \(cmdPolling\) return;/.test(v3SyncSource),
+  'hostPollCommands 入口检查 cmdPolling 重入锁',
+);
+assert(
+  /finally \{\s*cmdPolling = false;\s*\}/.test(v3SyncSource),
+  'hostPollCommands 在 finally 中释放 cmdPolling 重入锁',
+);
+const v3VmStartFnMatch = v3SyncSource.match(/function start\(\) \{([\s\S]*?)\r?\n  \}\r?\n\r?\n  function stop\(\)/);
+assert(
+  Boolean(v3VmStartFnMatch) && !/scheduleHostCmdPoll\(\)/.test(v3VmStartFnMatch?.[1] || ''),
+  'start() 移除多余的 scheduleHostCmdPoll() 避免与首次 hostPollCommands() 末尾调度重叠',
+);
+let v3VmCmdFetchCount = 0;
+let v3VmPollCalls = [];
+let v3VmPollResolve = null;
+const v3VmPollPending = new Promise((resolve) => { v3VmPollResolve = resolve; });
+const v3VmPollState = {
+  settings: { ...DEFAULT_SETTINGS },
+  players: [],
+  positions: { btn: null, sb: null, bb: null },
+  timer: { index: 0, running: false, remainingMs: 1000, targetEndTime: null },
+  log: [],
+  finished: false,
+  championId: null,
+  publishedSettlement: null,
+};
+const v3VmPollCtrl = createSyncController({
+  role: 'host',
+  roomCode: v3VmRoomCode,
+  getState: () => v3VmPollState,
+  getSyncMeta: () => ({
+    processedJoins: {},
+    kickedClients: {},
+    ctrlVerifier: '',
+    processedCmds: {},
+    cmdAcks: {},
+    remotePresence: {},
+  }),
+  getRemoteSecret: () => 'ABCDEFGHJKLM',
+  getHostMeta: () => ({
+    seq: 1,
+    joinOpen: true,
+    autoLockAfterRebuy: true,
+    autoLockTriggered: false,
+    createdAt: v3VmRecent,
+    status: 'active',
+    closedAt: null,
+  }),
+  setHostMeta: () => {},
+  setSyncMeta: () => {},
+  fetchImpl: (url, init = {}) => {
+    const href = String(url);
+    const isCmd = href.includes('psng%3Acmd') || href.includes('psng:cmd');
+    v3VmPollCalls.push({ href, method: init.method || 'GET', isCmd });
+    if (isCmd) {
+      v3VmCmdFetchCount += 1;
+      if (v3VmCmdFetchCount === 1) return v3VmPollPending.then(() => v3VmOkResponse([]));
+    }
+    return Promise.resolve(v3VmOkResponse([]));
+  },
+});
+v3VmPollCtrl.start();
+assertEq(v3VmCmdFetchCount, 1, 'start() 首次仅发起 1 次指令轮询');
+assert(v3VmPollCalls.length >= 2, 'start() 同时发起房间推送与指令轮询');
+v3VmPollCtrl.pollCommandsNow();
+assertEq(v3VmCmdFetchCount, 1, 'hostPollCommands 重入锁：上一轮未返回时再次 poll 不重复发请求');
+v3VmPollResolve();
+await new Promise((resolve) => setTimeout(resolve, 20));
+v3VmPollCtrl.pollCommandsNow();
+assertEq(v3VmCmdFetchCount, 2, 'hostPollCommands 上一轮结束后锁释放，下一次 poll 正常发起');
+await new Promise((resolve) => setTimeout(resolve, 20));
+v3VmPollCtrl.destroy();
 
 /* ------------------------------------------------------------------ */
 console.log(`\n结果：${passed} 通过，${failed} 失败`);

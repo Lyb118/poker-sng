@@ -355,6 +355,28 @@ export function createStore({
       return { ok: true, player, name, renamedFrom: oldName };
     },
 
+    bindPlayerClient(id, clientId) {
+      const player = state.players.find((item) => item.id === id);
+      if (!player) return { ok: false, error: '找不到该玩家' };
+      if (clientId === null) {
+        delete player.clientId;
+        emit();
+        return { ok: true, player };
+      }
+      if (typeof clientId !== 'string' || !/^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/.test(clientId)) {
+        return { ok: false, error: '无效的设备标识' };
+      }
+      if (player.clientId && player.clientId !== clientId) {
+        return { ok: false, error: '该座位已绑定其他设备' };
+      }
+      if (state.players.some((item) => item.id !== id && item.clientId === clientId)) {
+        return { ok: false, error: '你已绑定其他座位' };
+      }
+      player.clientId = clientId;
+      emit();
+      return { ok: true, player };
+    },
+
     addPlayers(names) {
       if (!Array.isArray(names)) return { ok: false, error: '参数错误' };
       const added = [];

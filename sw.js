@@ -1,5 +1,5 @@
 /* 朋友局 SNG 服务工作者：预缓存全部静态资源，实现离线可用。 */
-const CACHE_NAME = 'poker-sng-v2';
+const CACHE_NAME = 'poker-sng-v3';
 
 const PRECACHE_URLS = [
   './',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.method !== 'GET') return;
 
-  // 页面导航（含 ?room=XXXXXX）：Network-First + 失败回退缓存 ./index.html，保留查询参数且不污染缓存键。
+  // 页面导航（含 ?room=XXXXXX 与 ?room=XXXXXX&ctrl=XXXXXXXXXXXX）：Network-First + 失败回退缓存 ./index.html，保留查询参数且不污染缓存键。
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
