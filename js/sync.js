@@ -237,6 +237,41 @@ function sync_normalizeSyncMeta(raw) {
   return { processedJoins, kickedClients };
 }
 
+/** 对外暴露的 syncMeta 白名单清洗器（本地持久化与同步控制器共用同一规则）。 */
+export function sanitizeSyncMeta(raw) {
+  return sync_normalizeSyncMeta(raw);
+}
+
+/**
+ * 「重置本局」时重建 syncMeta：保留所有已知 cid 的 lastSeq 并统一标记为 reset，
+ * 同时补记当时仍在座的扫码玩家（lastSeq >= 1），并清空 kickedClients，
+ * 使旧 join 行被幂等跳过（不幽灵入座），而新局重新报名可正常入座。
+ */
+export function buildTournamentResetSyncMeta({ syncMeta = null, players = [], nowMs = Date.now() } = {}) {
+  const clean = sync_normalizeSyncMeta(syncMeta);
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const seqByClient = new Map();
+  for (const [clientId, entry] of Object.entries(clean.processedJoins)) {
+    seqByClient.set(clientId, Math.max(1, Math.floor(Number(entry.lastSeq) || 0)));
+  }
+  for (const player of Array.isArray(players) ? players : []) {
+    if (!player || typeof player !== 'object') continue;
+    if (!isValidClientId(player.clientId)) continue;
+    if (!seqByClient.has(player.clientId)) seqByClient.set(player.clientId, 1);
+  }
+  const processedJoins = {};
+  for (const [clientId, lastSeq] of seqByClient) {
+    processedJoins[clientId] = {
+      lastSeq: Math.max(1, lastSeq),
+      outcome: 'reset',
+      playerId: null,
+      reason: 'TOURNAMENT_RESET',
+      at: now,
+    };
+  }
+  return { processedJoins, kickedClients: {} };
+}
+
 /**
  * 幂等消费扫码报名队列（纯函数，不修改入参）。
  * 返回 { state, syncMeta, changed, stateChanged, metaChanged, decisions }。

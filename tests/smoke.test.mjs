@@ -38,6 +38,7 @@ import { createStore } from '../js/store.js';
 import { encodeQrMatrix, renderQrSvg } from '../js/qrcode.js';
 import {
   ROOM_CODE_ALPHABET,
+  buildTournamentResetSyncMeta,
   buildJoinPrefixFilter,
   buildJoinRowId,
   buildRoomRowId,
@@ -53,6 +54,7 @@ import {
   reconcileJoinRequests,
   sanitizeNickname,
   sanitizeRemoteRoomPayload,
+  sanitizeSyncMeta,
 } from '../js/sync.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1148,6 +1150,350 @@ const v2NavResult = await v2NavigatePromise;
 assert(v2FetchCalls.includes('https://lyb118.github.io/poker-sng/?room=K7M9P2'), '页面导航优先走网络（Network-First）');
 assert(Boolean(v2NavResult && v2NavResult.fromCache && v2NavResult.matched === './index.html'), '导航网络失败回退缓存 ./index.html');
 assert(v2CacheMatchCalls.includes('./index.html'), '离线回退实际查询 ./index.html 缓存键');
+
+/* ------------------------------------------------------------------ */
+console.log('\n[22] 回归：4 项阻塞缺陷修复 + 2 项优化');
+/* ------------------------------------------------------------------ */
+// 22.1 [P0] applyRemoteSnapshot 必须读取顶层 snapshot.timer
+const v3Code = 'H7N2Q4';
+const v3TimerHost = createStore({ persist: false });
+v3TimerHost.setPlayers(['甲', '乙', '丙']);
+v3TimerHost.setTimerState({ index: 6, remainingMs: 345000, running: true, targetEndTime: 1798530334000 });
+const v3TimerSnap = buildRoomSnapshot(v3TimerHost.getState(), {
+  roomCode: v3Code,
+  seq: 3,
+  nowMs: 1798530000000,
+  serverOffsetMs: 0,
+  timer: { index: 6, running: true, remainingMs: 345000, targetEndTime: 1798530334000 },
+});
+assertEq(BLIND_LEVELS[v3TimerSnap.timer.index].level, 6, '快照顶层 timer.index=6 对应 L6 1000/1500');
+assertEq(BLIND_LEVELS[v3TimerSnap.timer.index].sb, 1000, 'L6 小盲 1000');
+assertEq(BLIND_LEVELS[v3TimerSnap.timer.index].bb, 1500, 'L6 大盲 1500');
+const v3GuestTimer = createStore({ persist: false });
+const v3ApplyTimer = v3GuestTimer.applyRemoteSnapshot(v3TimerSnap);
+assert(v3ApplyTimer.ok, '观众 applyRemoteSnapshot 接受房间快照');
+assertEq(v3GuestTimer.getState().timer.index, 6, '观众端同步顶层 snapshot.timer.index=6（L6 1000/1500），不再卡 L1');
+assertEq(v3GuestTimer.getState().timer.running, true, '观众端同步顶层 snapshot.timer.running=true');
+assertEq(v3GuestTimer.getState().timer.remainingMs, 345000, '观众端同步顶层 snapshot.timer.remainingMs=345000');
+const v3TimerSnap5 = buildRoomSnapshot(v3TimerHost.getState(), {
+  roomCode: v3Code,
+  seq: 4,
+  nowMs: 1798530001000,
+  serverOffsetMs: 0,
+  timer: { index: 5, running: false, remainingMs: 720000 },
+});
+const v3GuestTimer5 = createStore({ persist: false });
+v3GuestTimer5.applyRemoteSnapshot(v3TimerSnap5);
+assertEq(v3GuestTimer5.getState().timer.index, 5, '顶层 snapshot.timer.index=5 正确回填到观众 store');
+assertEq(v3GuestTimer5.getState().timer.running, false, '观众端同步顶层 snapshot.timer.running=false');
+assertEq(v3GuestTimer5.getState().timer.remainingMs, 720000, '观众端同步顶层 snapshot.timer.remainingMs=720000');
+const v3CleanTimerSnap = sanitizeRemoteRoomPayload(v3TimerSnap, { expectedRoomCode: v3Code });
+const v3GuestTimerClean = createStore({ persist: false });
+v3GuestTimerClean.applyRemoteSnapshot(v3CleanTimerSnap);
+assertEq(v3GuestTimerClean.getState().timer.index, 6, '经 sanitizeRemoteRoomPayload 清洗后的快照仍同步 L6 级别');
+const v3GuestTimerFallback = createStore({ persist: false });
+v3GuestTimerFallback.applyRemoteSnapshot({
+  tournament: {
+    settings: v3TimerHost.getState().settings,
+    players: v3TimerHost.getState().players,
+    timer: { index: 5, running: true, remainingMs: 123456 },
+  },
+});
+assertEq(v3GuestTimerFallback.getState().timer.index, 5, '完整 state 快照回退读取 source.timer.index=5');
+assertEq(v3GuestTimerFallback.getState().timer.remainingMs, 123456, '完整 state 快照回退读取 source.timer.remainingMs');
+
+// 22.2 [P1] syncMeta 持久化序列化与恢复
+const v3MetaCidKick = 'c666666666';
+const v3MetaCidRename = 'c777777777';
+const v3MetaCidBad = 'bad-client';
+const v3MetaSaved = {
+  processedJoins: {
+    [v3MetaCidKick]: { lastSeq: 1, outcome: 'seated', playerId: 'p2', reason: null, at: 1798530000000 },
+    [v3MetaCidRename]: { lastSeq: 1, outcome: 'seated', playerId: 'p3', reason: null, at: 1798530000000 },
+    [v3MetaCidBad]: { lastSeq: 9, outcome: 'seated', playerId: null, reason: null, at: 0 },
+  },
+  kickedClients: {
+    [v3MetaCidKick]: { minJoinSeq: 2, kickedAt: 1798530000100, reason: 'kicked' },
+    [v3MetaCidBad]: { minJoinSeq: 9, kickedAt: 1798530000100, reason: 'kicked' },
+  },
+};
+const v3MetaSanitized = sanitizeSyncMeta(v3MetaSaved);
+assert(Boolean(v3MetaSanitized.processedJoins[v3MetaCidKick]) && Boolean(v3MetaSanitized.kickedClients[v3MetaCidKick]), 'sanitizeSyncMeta 保留合法 cid 的 processedJoins 与 kickedClients');
+assert(!(v3MetaCidBad in v3MetaSanitized.processedJoins) && !(v3MetaCidBad in v3MetaSanitized.kickedClients), 'sanitizeSyncMeta 过滤非法 cid');
+const v3MetaRestored = sanitizeSyncMeta(JSON.parse(JSON.stringify({ roomCode: v3Code, syncMeta: v3MetaSanitized })).syncMeta);
+const v3KickState = createStore({ persist: false });
+v3KickState.setPlayers(['局主', '丙']);
+const v3KickRow = {
+  room_id: buildJoinRowId(v3Code, v3MetaCidKick),
+  payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3MetaCidKick, nickname: '阿强', joinSeq: 1, requestedAt: 1798529999000 },
+  updated_at: new Date(1798529999000).toISOString(),
+};
+const v3KickReplay = reconcileJoinRequests({
+  state: v3KickState.getState(),
+  syncMeta: v3MetaRestored,
+  joinRows: [v3KickRow],
+  roomCode: v3Code,
+  nowMs: 1798530000500,
+  joinOpen: true,
+});
+assert(!v3KickReplay.stateChanged && !v3KickReplay.state.players.some((p) => p.clientId === v3MetaCidKick), '刷新恢复 syncMeta 后已踢出玩家绝不因旧 join 行自动重入');
+assertEq(v3KickReplay.decisions[0]?.reason, 'KICKED', '刷新后旧 join 行仍判定 blocked/KICKED');
+const v3RenameState = {
+  ...v3KickState.getState(),
+  players: [
+    ...v3KickState.getState().players,
+    { id: 'p3', name: '局主代改昵称', seat: 3, rebuys: 0, eliminated: false, place: null, clientId: v3MetaCidRename, source: 'qr' },
+  ],
+  nextPlayerId: 4,
+  nextSeat: 4,
+};
+const v3RenameRow = {
+  room_id: buildJoinRowId(v3Code, v3MetaCidRename),
+  payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3MetaCidRename, nickname: '旧昵称', joinSeq: 1, requestedAt: 1798529999000 },
+  updated_at: new Date(1798529999000).toISOString(),
+};
+const v3RenameReplay = reconcileJoinRequests({
+  state: v3RenameState,
+  syncMeta: v3MetaRestored,
+  joinRows: [v3RenameRow],
+  roomCode: v3Code,
+  nowMs: 1798530000500,
+  joinOpen: true,
+});
+assert(!v3RenameReplay.stateChanged, '刷新恢复 syncMeta 后旧 join 行幂等跳过不产生状态变更');
+assertEq(v3RenameReplay.state.players.find((p) => p.clientId === v3MetaCidRename)?.name, '局主代改昵称', '刷新恢复 syncMeta 后局主代改昵称不被旧 join 行回滚');
+const v3RenameControl = reconcileJoinRequests({
+  state: v3RenameState,
+  syncMeta: { processedJoins: {}, kickedClients: {} },
+  joinRows: [v3RenameRow],
+  roomCode: v3Code,
+  nowMs: 1798530000500,
+  joinOpen: true,
+});
+assertEq(v3RenameControl.state.players.find((p) => p.clientId === v3MetaCidRename)?.name, '旧昵称', '对照：丢失 syncMeta 时旧 join 行确实会回滚昵称');
+const v3PersistFnMatch = appSource.match(/function\s+persistHostRuntimeRecord\s*\([^)]*\)\s*\{([\s\S]*?)\n\}/);
+assert(Boolean(v3PersistFnMatch) && /syncMeta:\s*sanitizeSyncMeta\(\s*syncRuntime\.syncMeta\s*\)/.test(v3PersistFnMatch?.[1] || ''), 'persistHostRuntimeRecord 持久化 sanitizeSyncMeta 后的 syncMeta');
+assert(/function\s+restoreHostRoomOnInit\s*\([^)]*\)\s*\{[\s\S]*?syncRuntime\.syncMeta\s*=\s*sanitizeSyncMeta\(\s*record\.syncMeta\s*\)/.test(appSource), 'restoreHostRoomOnInit 从本机记录恢复 syncMeta 后再创建控制器');
+assert(/setSyncMeta:\s*\(meta\)\s*=>\s*\{[\s\S]{0,180}syncRuntime\.syncMeta\s*=\s*sanitizeSyncMeta\(meta\)[\s\S]{0,120}persistHostRuntimeRecord\(\)/.test(appSource), 'setSyncMeta 更新后立即持久化 syncMeta');
+assert(/applyReconciledState:\s*\(nextState\)\s*=>\s*\{[\s\S]{0,260}persistHostRuntimeRecord\(\)/.test(appSource), '扫码报名合并应用后立即持久化 syncMeta');
+assert(/action === 'remove'[\s\S]{0,360}kickFold\([\s\S]{0,220}persistHostRuntimeRecord\(\)/.test(appSource), '局主踢人记录 kickedClients 后立即持久化 syncMeta');
+
+// 22.3 [P1] 重置本局：保留 lastSeq + outcome=reset，旧 join 行不幽灵入座，递增 joinSeq 可重新入座
+const v3ResetCidA = 'c888888888';
+const v3ResetCidB = 'c999999999';
+const v3ResetCidKicked = 'cBBBBBBB33';
+const v3ResetCidSeatedOnly = 'cCCCCCCC44';
+const v3ResetInputMeta = {
+  processedJoins: {
+    [v3ResetCidA]: { lastSeq: 2, outcome: 'seated', playerId: 'p2', reason: null, at: 1 },
+    [v3ResetCidB]: { lastSeq: 1, outcome: 'renamed', playerId: 'p3', reason: null, at: 1 },
+    [v3ResetCidKicked]: { lastSeq: 1, outcome: 'seated', playerId: 'p4', reason: null, at: 1 },
+  },
+  kickedClients: {
+    [v3ResetCidKicked]: { minJoinSeq: 2, kickedAt: 2, reason: 'kicked' },
+  },
+};
+const v3ResetPlayers = [
+  { id: 'p1', name: '局主', seat: 1, rebuys: 0, eliminated: false, place: null },
+  { id: 'p2', name: '阿强', seat: 2, rebuys: 0, eliminated: false, place: null, clientId: v3ResetCidA, source: 'qr' },
+  { id: 'p5', name: '补记扫码', seat: 5, rebuys: 0, eliminated: false, place: null, clientId: v3ResetCidSeatedOnly, source: 'qr' },
+];
+const v3ResetMeta = buildTournamentResetSyncMeta({
+  syncMeta: v3ResetInputMeta,
+  players: v3ResetPlayers,
+  nowMs: 1798530500000,
+});
+assertEq(v3ResetMeta.processedJoins[v3ResetCidA]?.lastSeq, 2, '重置本局保留已知 cid 的 lastSeq=2');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidA]?.outcome, 'reset', '重置后 processedJoins.outcome=reset');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidA]?.playerId, null, '重置后 playerId 置空');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidA]?.reason, 'TOURNAMENT_RESET', '重置后 reason=TOURNAMENT_RESET');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidA]?.at, 1798530500000, '重置后 at=当前时间');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidB]?.lastSeq, 1, '重置保留改名玩家的 lastSeq=1 且统一标 reset');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidB]?.outcome, 'reset', '原 renamed 记录也统一为 reset');
+assert(v3ResetMeta.processedJoins[v3ResetCidSeatedOnly]?.lastSeq >= 1, '已在座但未出现在 processedJoins 的扫码玩家补记 lastSeq>=1');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidSeatedOnly]?.outcome, 'reset', '补记玩家同样标记 reset');
+assertEq(v3ResetMeta.processedJoins[v3ResetCidKicked]?.lastSeq, 1, '曾被踢玩家 lastSeq 保留');
+assertEq(Object.keys(v3ResetMeta.kickedClients).length, 0, '重置本局清空 kickedClients，新局允许曾被踢的朋友手动重新报名');
+const v3ResetMetaRoundtrip = sanitizeSyncMeta(JSON.parse(JSON.stringify(v3ResetMeta)));
+const v3ResetSnap = buildRoomSnapshot(
+  { ...createStore({ persist: false }).getState(), players: [] },
+  { roomCode: v3Code, seq: 9, nowMs: 1798530500100, joinOpen: true, syncMeta: v3ResetMetaRoundtrip },
+);
+const v3ResetGuestPayload = sanitizeRemoteRoomPayload(v3ResetSnap, { expectedRoomCode: v3Code });
+assertEq(v3ResetGuestPayload.syncMeta.processedJoins[v3ResetCidA]?.outcome, 'reset', '新局快照下发 reset 结果供观众端识别');
+const v3ResetState = createStore({ persist: false });
+v3ResetState.setPlayers(['A', 'B']);
+v3ResetState.resetTournament();
+const v3ResetStateAfter = v3ResetState.getState();
+const v3ResetNow = 1798530500000;
+const v3OldRows = [
+  {
+    room_id: buildJoinRowId(v3Code, v3ResetCidA),
+    payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3ResetCidA, nickname: '阿强', joinSeq: 2, requestedAt: v3ResetNow - 6000 },
+    updated_at: new Date(v3ResetNow - 5000).toISOString(),
+  },
+  {
+    room_id: buildJoinRowId(v3Code, v3ResetCidB),
+    payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3ResetCidB, nickname: '阿珍', joinSeq: 1, requestedAt: v3ResetNow - 5000 },
+    updated_at: new Date(v3ResetNow - 4000).toISOString(),
+  },
+  {
+    room_id: buildJoinRowId(v3Code, v3ResetCidSeatedOnly),
+    payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3ResetCidSeatedOnly, nickname: '补记扫码', joinSeq: 1, requestedAt: v3ResetNow - 4000 },
+    updated_at: new Date(v3ResetNow - 3000).toISOString(),
+  },
+];
+const v3ResetReplay = reconcileJoinRequests({
+  state: v3ResetStateAfter,
+  syncMeta: v3ResetMetaRoundtrip,
+  joinRows: v3OldRows,
+  roomCode: v3Code,
+  nowMs: v3ResetNow + 1000,
+  joinOpen: true,
+});
+assert(!v3ResetReplay.stateChanged && v3ResetReplay.state.players.length === 0, '重置本局后旧 join 行绝不幽灵自动拉人入新局');
+assert(v3ResetReplay.decisions.every((d) => d.outcome === 'duplicate' && d.reason === 'ALREADY_PROCESSED'), '重置后旧行全部判定 duplicate/ALREADY_PROCESSED');
+const v3ResetNextSeqA = Math.max(2, 2) + 1;
+const v3ResetRowA = {
+  room_id: buildJoinRowId(v3Code, v3ResetCidA),
+  payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3ResetCidA, nickname: '阿强', joinSeq: v3ResetNextSeqA, requestedAt: v3ResetNow + 2000 },
+  updated_at: new Date(v3ResetNow + 2000).toISOString(),
+};
+const v3ResetRejoin = reconcileJoinRequests({
+  state: v3ResetStateAfter,
+  syncMeta: v3ResetMetaRoundtrip,
+  joinRows: [...v3OldRows, v3ResetRowA],
+  roomCode: v3Code,
+  nowMs: v3ResetNow + 3000,
+  joinOpen: true,
+});
+assertEq(v3ResetRejoin.decisions.filter((d) => d.outcome === 'seated').length, 1, '递增 joinSeq（max(local,last)+1=3）可正常重新入新局');
+const v3ResetSeatedA = v3ResetRejoin.state.players.find((p) => p.clientId === v3ResetCidA);
+assert(Boolean(v3ResetSeatedA) && v3ResetSeatedA.source === 'qr', '新局重新入座玩家正常回到牌桌');
+assertEq(v3ResetRejoin.syncMeta.processedJoins[v3ResetCidA]?.lastSeq, 3, '新局重新入座后 lastSeq 更新为 3');
+const v3ResetRejoinKickedRow = {
+  room_id: buildJoinRowId(v3Code, v3ResetCidKicked),
+  payload: { v: 2, type: 'join', roomCode: v3Code, clientId: v3ResetCidKicked, nickname: '被踢老友', joinSeq: 2, requestedAt: v3ResetNow + 4000 },
+  updated_at: new Date(v3ResetNow + 4000).toISOString(),
+};
+const v3ResetRejoinKicked = reconcileJoinRequests({
+  state: v3ResetStateAfter,
+  syncMeta: v3ResetMetaRoundtrip,
+  joinRows: [v3ResetRejoinKickedRow],
+  roomCode: v3Code,
+  nowMs: v3ResetNow + 5000,
+  joinOpen: true,
+});
+assert(v3ResetRejoinKicked.stateChanged && v3ResetRejoinKicked.state.players.some((p) => p.clientId === v3ResetCidKicked), '新局允许曾被踢玩家手动递增 joinSeq 重新报名入座');
+const v3ResetHandlerIdx = appSource.indexOf("el.btnResetTournament.addEventListener('click'");
+const v3ResetHandlerSlice = appSource.slice(v3ResetHandlerIdx, v3ResetHandlerIdx + 1400);
+assert(v3ResetHandlerIdx >= 0 && v3ResetHandlerSlice.includes('buildTournamentResetSyncMeta'), 'btnResetTournament 使用 buildTournamentResetSyncMeta 保留 lastSeq 标记 reset');
+assert(v3ResetHandlerSlice.includes('persistHostRuntimeRecord()'), 'btnResetTournament 重置后立即持久化 syncMeta');
+assert(!/processedJoins:\s*\{\s*\}/.test(v3ResetHandlerSlice), 'btnResetTournament 不再把 processedJoins 清空为空对象');
+assert(appSource.includes('新的一局已开始，点击重新入座'), '观众入座卡提示「新的一局已开始，点击重新入座」');
+assert(appSource.includes("form.id === 'guestResetRejoinForm'") && appSource.includes("kind: 'reset'"), '观众端重新入座表单提交 kind=reset');
+assert(/if \(kind === 'reset'\) base = Math\.max\(processedSeq, Number\(syncRuntime\.guestJoinSeq\) \|\| 0\);/.test(appSource), '观众端 reset 重新入座 joinSeq = Math.max(localSeq,lastSeq)+1');
+assert(appSource.includes("el.guestQuickJoinText.textContent = '新的一局已开始，点击重新入座'"), '观众端快捷入座条同步提示新局重新入座');
+
+// 22.4 [P1/P2] >=768px 观众点击「立即入座」走 openPanel('seats')，<768px 走 activateTab('seats')
+assert(
+  /el\.btnGuestQuickJoin\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*if \(!isGuestMode\(\)\) return;\s*if \(window\.matchMedia\('\(min-width: 768px\)'\)\.matches\) openPanel\('seats'\);\s*else activateTab\('seats'\);/.test(appSource),
+  '#btnGuestQuickJoin 在 >=768px 走 openPanel(seats)，<768px 走 activateTab(seats)',
+);
+assert(appSource.includes('function openPanel(name)') && appSource.includes('function activateTab(tab)'), 'openPanel / activateTab 均存在');
+
+// 22.5 优化：赛况变动自动清空过期 publishedSettlement
+const v3Bill = (publishedAt = 1798530600000) => ({
+  mode: 'A',
+  players: [{ id: 'p1', name: 'A', netCents: 0 }],
+  totalPoolCents: 0,
+  publishedAt,
+});
+const v3BillStore = createStore({ persist: false });
+v3BillStore.setPlayers(['A', 'B', 'C']);
+v3BillStore.setPublishedSettlement(v3Bill());
+assertEq(v3BillStore.getState().publishedSettlement?.mode, 'A', '前置：publishedSettlement 已发布');
+v3BillStore.rebuy('p1');
+assertEq(v3BillStore.getState().publishedSettlement, null, '重买后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+v3BillStore.eliminate('p1');
+assertEq(v3BillStore.getState().publishedSettlement, null, '淘汰后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+v3BillStore.addPlayer('D');
+assertEq(v3BillStore.getState().publishedSettlement, null, '新增玩家后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+v3BillStore.renamePlayer('p2', 'B改名');
+assertEq(v3BillStore.getState().publishedSettlement, null, '改名后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+v3BillStore.removePlayer('p2');
+assertEq(v3BillStore.getState().publishedSettlement, null, '移除玩家后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+v3BillStore.setPlayers(['X', 'Y']);
+assertEq(v3BillStore.getState().publishedSettlement, null, '设置玩家后自动清空过期 publishedSettlement');
+v3BillStore.setPublishedSettlement(v3Bill());
+const v3BillSettingsRes = v3BillStore.updateSettings({ buyIn: 200, prizeSplit: { first: 60, second: 20, fund: 20 } });
+assert(v3BillSettingsRes.ok, '修改买入/分奖设置成功');
+assertEq(v3BillStore.getState().publishedSettlement, null, '修改买入/分奖设置后自动清空过期 publishedSettlement');
+const v3BillUndoStore = createStore({ persist: false });
+v3BillUndoStore.setPlayers(['A', 'B', 'C']);
+v3BillUndoStore.addPlayer('D');
+v3BillUndoStore.setPublishedSettlement(v3Bill());
+assertEq(v3BillUndoStore.getState().publishedSettlement?.mode, 'A', '前置：撤销前存在已发布账单');
+v3BillUndoStore.undo();
+assertEq(v3BillUndoStore.getState().publishedSettlement, null, '撤销后自动清空过期 publishedSettlement');
+const v3BillFreshStore = createStore({ persist: false });
+v3BillFreshStore.setPlayers(['A', 'B']);
+v3BillFreshStore.addPlayer('C');
+v3BillFreshStore.rebuy('p1');
+assertEq(v3BillFreshStore.getState().publishedSettlement, null, '未发布账单时赛况变动不产生异常并保持 null');
+
+// 22.6 优化：局主撤销不误删期间刚扫码入座的新玩家
+const v3UndoStore = createStore({ persist: false });
+v3UndoStore.setPlayers(['局主', '老友']);
+v3UndoStore.setTimerState({ index: 3, remainingMs: 123456, running: true, targetEndTime: 1700000000000 });
+assert(v3UndoStore.addPlayer('手动添加').ok, '局主手动添加玩家成功');
+const v3QrClientId = 'cDDDDDDD55';
+const v3QrState = JSON.parse(JSON.stringify(v3UndoStore.getState()));
+v3QrState.players.push({
+  id: 'p4',
+  name: '扫码新友',
+  seat: 4,
+  rebuys: 0,
+  eliminated: false,
+  place: null,
+  clientId: v3QrClientId,
+  source: 'qr',
+});
+v3QrState.nextPlayerId = 5;
+v3QrState.nextSeat = 5;
+v3QrState.log.unshift({ message: '扫码新友 入座 4 号位（扫码）', type: 'info', at: '2026-01-01T00:00:00.000Z' });
+v3UndoStore.applyRemoteSnapshot(v3QrState);
+assert(v3UndoStore.getState().players.some((p) => p.clientId === v3QrClientId), '前置：扫码新友已通过合并入座');
+const v3UndoRes = v3UndoStore.undo();
+assert(v3UndoRes.ok && Array.isArray(v3UndoRes.preservedQr) && v3UndoRes.preservedQr.includes('p4'), '撤销结果标记保留的新扫码玩家');
+const v3UndoState = v3UndoStore.getState();
+assert(!v3UndoState.players.some((p) => p.name === '手动添加'), '撤销仍正常回滚局主手动添加的玩家');
+const v3KeptQr = v3UndoState.players.find((p) => p.clientId === v3QrClientId);
+assert(Boolean(v3KeptQr) && v3KeptQr.source === 'qr', '撤销保留期间刚扫码入座的朋友，不误删');
+assert(
+  v3UndoState.timer.index === 3
+    && v3UndoState.timer.remainingMs === 123456
+    && v3UndoState.timer.running === true
+    && v3UndoState.timer.targetEndTime === 1700000000000,
+  '保留扫码玩家的撤销仍不覆盖实时 state.timer',
+);
+const v3UndoSeats = v3UndoState.players.map((p) => p.seat);
+assertEq(new Set(v3UndoSeats).size, v3UndoSeats.length, '撤销保留扫码玩家后座位号不重复');
+assert(v3UndoState.nextSeat > Math.max(...v3UndoSeats), '撤销保留扫码玩家后 nextSeat 大于当前最大座位号');
+assert(v3UndoState.nextPlayerId > 4, '撤销保留扫码玩家后 nextPlayerId 不回退到已占用 id');
+const v3SilentDepth = v3UndoStore.undoDepth;
+const v3SilentRes = v3UndoStore.addPlayer('静默扫码', { clientId: 'cEEEEEEE66', source: 'qr', silentUndo: true });
+assert(v3SilentRes.ok && v3UndoStore.undoDepth === v3SilentDepth, 'addPlayer 支持 silentUndo 不压入撤销栈');
+const v3NoQrUndo = createStore({ persist: false });
+v3NoQrUndo.setPlayers(['A', 'B']);
+v3NoQrUndo.addPlayer('C');
+const v3NoQrUndoRes = v3NoQrUndo.undo();
+assert(v3NoQrUndoRes.ok && v3NoQrUndo.getState().players.length === 2, '无扫码玩家时手动加人仍可正常撤销');
 
 /* ------------------------------------------------------------------ */
 console.log(`\n结果：${passed} 通过，${failed} 失败`);

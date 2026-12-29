@@ -261,6 +261,14 @@ export function createStore({
     state.log = state.log.slice(0, 100);
   }
 
+  /** 赛况变动后旧账单立即失效，避免观众手机继续显示修改前的过期账单。 */
+  function invalidatePublishedSettlement() {
+    if (state.publishedSettlement == null) return false;
+    state.publishedSettlement = null;
+    log('赛况已变动，自动清除已发布结算账单');
+    return true;
+  }
+
   const api = {
     getState() {
       return state;
@@ -294,7 +302,7 @@ export function createStore({
         name = `${baseName || fallback} (${suffix})`;
         suffix += 1;
       }
-      pushUndo('添加玩家');
+      if (!(opts && opts.silentUndo)) pushUndo('添加玩家');
       const seat = state.nextSeat;
       const player = {
         id: `p${state.nextPlayerId}`,
@@ -317,6 +325,7 @@ export function createStore({
       if (!state.settings.hostId) state.settings.hostId = player.id;
       api.addFriend(name);
       log(`${name} 入座 ${seat} 号位${player.source === 'qr' ? '（扫码）' : ''}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player };
     },
@@ -341,6 +350,7 @@ export function createStore({
       player.name = name;
       api.addFriend(name);
       log(`${oldName} 改名为 ${name}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player, name, renamedFrom: oldName };
     },
@@ -376,6 +386,7 @@ export function createStore({
       state.settings.hostId = state.players[0].id;
       for (const player of state.players) api.addFriend(player.name);
       log(`录入 ${state.players.length} 名玩家`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, players: state.players };
     },
@@ -393,6 +404,7 @@ export function createStore({
       state.finished = false;
       state.championId = null;
       log(`移除玩家 ${player.name}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true };
     },
@@ -455,6 +467,7 @@ export function createStore({
       pushUndo(`重买 ${player.name}`);
       player.rebuys += 1;
       log(`${player.name} 重买第 ${player.rebuys} 次（+${state.settings.buyIn} 元）`, 'rebuy');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player, gate };
     },
@@ -480,6 +493,7 @@ export function createStore({
         state.championId = champion.id;
         log(`${champion.name} 自动封冠，比赛结束`, 'champion');
       }
+      invalidatePublishedSettlement();
       emit();
       return {
         ok: true,
@@ -497,18 +511,42 @@ export function createStore({
       const entry = undoStack.pop();
       if (!entry) return { ok: false, error: '没有可撤销的操作' };
       const snapshot = entry.snapshot;
+      const currentPlayers = Array.isArray(state.players) ? state.players : [];
+      const snapshotPlayers = Array.isArray(snapshot.players) ? snapshot.players : [];
+      const snapshotIds = new Set(snapshotPlayers.map((player) => player.id));
+      const snapshotClients = new Set(
+        snapshotPlayers.map((player) => player.clientId).filter(Boolean),
+      );
+      // 撤销只回滚局主自己的操作，期间刚扫码入座的新玩家必须保留，避免被快照吞掉。
+      const preservedQr = currentPlayers.filter((player) => (
+        player
+        && player.source === 'qr'
+        && !snapshotIds.has(player.id)
+        && !(player.clientId && snapshotClients.has(player.clientId))
+      ));
+      const restoredPlayers = [...snapshotPlayers, ...preservedQr].sort((a, b) => a.seat - b.seat);
       state.settings = snapshot.settings;
-      state.players = snapshot.players;
+      state.players = restoredPlayers;
       state.friends = snapshot.friends;
       state.positions = snapshot.positions;
       state.finished = snapshot.finished;
       state.championId = snapshot.championId;
-      state.nextPlayerId = snapshot.nextPlayerId;
-      state.nextSeat = snapshot.nextSeat;
+      state.nextPlayerId = Math.max(
+        Number(snapshot.nextPlayerId) || 1,
+        ...restoredPlayers.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+      );
+      state.nextSeat = Math.max(
+        Number(snapshot.nextSeat) || 1,
+        ...restoredPlayers.map((player) => player.seat + 1),
+      );
       state.log = snapshot.log;
+      invalidatePublishedSettlement();
       log(`撤销：${entry.label}`);
+      if (preservedQr.length) {
+        log(`撤销已保留期间新扫码入座的 ${preservedQr.map((player) => player.name).join('、')}`);
+      }
       emit();
-      return { ok: true, label: entry.label };
+      return { ok: true, label: entry.label, preservedQr: preservedQr.map((player) => player.id) };
     },
 
     updateSettings(patch = {}) {
@@ -541,6 +579,7 @@ export function createStore({
         state.settings.hostId = state.players[0]?.id || null;
       }
       log('更新比赛设置');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, settings: state.settings };
     },
@@ -626,8 +665,11 @@ export function createStore({
         state.championId = source.championId != null ? String(source.championId) : null;
       }
       if (Array.isArray(source.log)) state.log = clone(source.log).slice(0, 100);
-      if (source.timer && typeof source.timer === 'object') {
-        state.timer = sanitizeTimer(source.timer, createInitialState().timer);
+      const remoteTimer = snapshot.timer && typeof snapshot.timer === 'object'
+        ? snapshot.timer
+        : source.timer;
+      if (remoteTimer && typeof remoteTimer === 'object') {
+        state.timer = sanitizeTimer(remoteTimer, createInitialState().timer);
       }
       if (snapshot.publishedSettlement !== undefined) {
         state.publishedSettlement = sanitizePublishedSettlement(snapshot.publishedSettlement);

@@ -29,6 +29,7 @@ import { createStore } from './store.js';
 import { renderQrSvg } from './qrcode.js';
 import {
   ROOM_CODE_ALPHABET,
+  buildTournamentResetSyncMeta,
   buildRoomUrl,
   computeGuestRemainingMs,
   createSyncController,
@@ -36,6 +37,7 @@ import {
   isValidClientId,
   normalizeRoomCode,
   sanitizeNickname,
+  sanitizeSyncMeta,
 } from './sync.js';
 
 /* ------------------------------------------------------------------ */
@@ -940,6 +942,7 @@ function guestNextJoinSeq({ kind = 'join' } = {}) {
   const kickedSeq = Math.max(0, Number(kicked && kicked.minJoinSeq) || 0);
   let base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
   if (kind === 'rejoin' && kickedSeq > 0) base = Math.max(base, kickedSeq - 1);
+  if (kind === 'reset') base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
   return base + 1;
 }
 
@@ -1063,6 +1066,19 @@ function renderGuestJoinCard(state) {
       html += '<p class="guest-hint">已重新提交入座申请，等待局主确认…</p>';
     }
     html += '</div>';
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full && !state.finished) {
+    const savedName = guestNickname || '';
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">新局已开始</span><strong>新的一局已开始，点击重新入座</strong></div>
+      <p class="guest-hint">上一局已重置，为避免幽灵自动入座，需要你手动确认重新上桌。</p>
+      <form class="guest-form" id="guestResetRejoinForm">
+        <input id="guestResetRejoinInput" type="text" maxlength="12" placeholder="昵称（1-12 字）" value="${escapeHtml(savedName)}" autocomplete="off" />
+        <button class="btn primary small" type="submit">重新入座</button>
+      </form>`;
+    if (pending && pending.kind === 'reset') {
+      html += '<p class="guest-hint">已提交重新入座申请，等待局主确认…</p>';
+    }
+    html += '</div>';
   } else if (state.finished) {
     html = '<div class="guest-identity"><p class="guest-hint">比赛已结束，感谢观赛。</p></div>';
   } else if (!joinOpen) {
@@ -1176,6 +1192,10 @@ function renderGuestQuickJoin() {
   } else if (wasKicked) {
     el.guestQuickJoinText.textContent = '你已被移出座位，可在座位页手动重新申请入座';
     el.btnGuestQuickJoin.textContent = '去座位页';
+    el.btnGuestQuickJoin.hidden = false;
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full) {
+    el.guestQuickJoinText.textContent = '新的一局已开始，点击重新入座';
+    el.btnGuestQuickJoin.textContent = '重新入座';
     el.btnGuestQuickJoin.hidden = false;
   } else if (!joinOpen) {
     el.guestQuickJoinText.textContent = '局主已锁定报名，当前仅可观赛';
@@ -1337,6 +1357,7 @@ function persistHostRuntimeRecord() {
     createdAt: Number.isFinite(Number(meta.createdAt)) ? Number(meta.createdAt) : Date.now(),
     status: meta.status === 'closed' ? 'closed' : 'active',
     closedAt: meta.closedAt != null ? meta.closedAt : null,
+    syncMeta: sanitizeSyncMeta(syncRuntime.syncMeta),
   });
 }
 
@@ -1412,7 +1433,10 @@ function buildHostControllerOptions() {
       };
     },
     getSyncMeta: () => syncRuntime.syncMeta,
-    setSyncMeta: (meta) => { syncRuntime.syncMeta = meta; },
+    setSyncMeta: (meta) => {
+      syncRuntime.syncMeta = sanitizeSyncMeta(meta);
+      persistHostRuntimeRecord();
+    },
     applyReconciledState: (nextState) => {
       syncRuntime.applyingRemote = true;
       try {
@@ -1420,6 +1444,7 @@ function buildHostControllerOptions() {
       } finally {
         syncRuntime.applyingRemote = false;
       }
+      persistHostRuntimeRecord();
     },
     setHostMeta: (meta) => {
       syncRuntime.hostMeta = { ...(syncRuntime.hostMeta || {}), ...meta };
@@ -1473,6 +1498,7 @@ async function openHostRoomFlow() {
     }
     syncRuntime.roomCode = result.roomCode;
     syncRuntime.hostToken = generateHostToken();
+    syncRuntime.syncMeta = { processedJoins: {}, kickedClients: {} };
     syncRuntime.hostMeta = normalizeHostMetaRecord({
       ...(syncRuntime.hostMeta || {}),
       ...(controller.getHostMeta() || {}),
@@ -1512,6 +1538,7 @@ function restoreHostRoomOnInit() {
   syncRuntime.roomCode = code;
   syncRuntime.hostToken = record.hostToken;
   syncRuntime.hostMeta = normalizeHostMetaRecord(record);
+  syncRuntime.syncMeta = sanitizeSyncMeta(record.syncMeta);
   try {
     const controller = createSyncController(buildHostControllerOptions());
     syncRuntime.controller = controller;
@@ -1617,7 +1644,7 @@ async function submitGuestJoin({ nickname, kind = 'join' } = {}) {
   showToast(
     kind === 'rename'
       ? '已提交改名，稍后同步'
-      : kind === 'rejoin'
+      : kind === 'rejoin' || kind === 'reset'
         ? '已重新申请入座，等待局主确认'
         : '已提交入座申请，等待局主确认',
   );
@@ -2169,9 +2196,12 @@ function bindEvents() {
   });
   el.btnGuestQuickJoin.addEventListener('click', () => {
     if (!isGuestMode()) return;
-    activateTab('seats');
+    if (window.matchMedia('(min-width: 768px)').matches) openPanel('seats');
+    else activateTab('seats');
     setTimeout(() => {
-      const input = document.getElementById('guestNicknameInput') || document.getElementById('guestRejoinInput');
+      const input = document.getElementById('guestNicknameInput')
+        || document.getElementById('guestRejoinInput')
+        || document.getElementById('guestResetRejoinInput');
       if (input) input.focus();
     }, 40);
   });
@@ -2189,6 +2219,9 @@ function bindEvents() {
     } else if (form.id === 'guestRejoinForm') {
       const input = form.querySelector('#guestRejoinInput');
       submitGuestJoin({ nickname: input ? input.value : '', kind: 'rejoin' });
+    } else if (form.id === 'guestResetRejoinForm') {
+      const input = form.querySelector('#guestResetRejoinInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'reset' });
     }
   });
 
@@ -2236,9 +2269,14 @@ function bindEvents() {
     if (isGuestMode()) return;
     askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
       if (isGuestMode()) return;
+      syncRuntime.syncMeta = buildTournamentResetSyncMeta({
+        syncMeta: syncRuntime.syncMeta,
+        players: store.getState().players,
+        nowMs: Date.now(),
+      });
+      persistHostRuntimeRecord();
       store.resetTournament();
       makeTimer();
-      syncRuntime.syncMeta = { processedJoins: {}, kickedClients: {} };
       if (syncRuntime.controller && typeof syncRuntime.controller.resetForNewGame === 'function') {
         syncRuntime.controller.resetForNewGame();
       }
@@ -2300,7 +2338,8 @@ function bindEvents() {
       else showToast(`已改名为 ${res.name}`);
     } else if (action === 'remove') {
       if (player && player.clientId && syncRuntime.controller && typeof syncRuntime.controller.kickFold === 'function') {
-        syncRuntime.syncMeta = syncRuntime.controller.kickFold(syncRuntime.syncMeta, player.clientId);
+        syncRuntime.syncMeta = sanitizeSyncMeta(syncRuntime.controller.kickFold(syncRuntime.syncMeta, player.clientId));
+        persistHostRuntimeRecord();
       }
       const res = store.removePlayer(id);
       if (!res.ok) showToast(res.error, 'error');

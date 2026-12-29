@@ -3944,6 +3944,41 @@ function sync_normalizeSyncMeta(raw) {
   return { processedJoins, kickedClients };
 }
 
+/** 对外暴露的 syncMeta 白名单清洗器（本地持久化与同步控制器共用同一规则）。 */
+function sanitizeSyncMeta(raw) {
+  return sync_normalizeSyncMeta(raw);
+}
+
+/**
+ * 「重置本局」时重建 syncMeta：保留所有已知 cid 的 lastSeq 并统一标记为 reset，
+ * 同时补记当时仍在座的扫码玩家（lastSeq >= 1），并清空 kickedClients，
+ * 使旧 join 行被幂等跳过（不幽灵入座），而新局重新报名可正常入座。
+ */
+function buildTournamentResetSyncMeta({ syncMeta = null, players = [], nowMs = Date.now() } = {}) {
+  const clean = sync_normalizeSyncMeta(syncMeta);
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const seqByClient = new Map();
+  for (const [clientId, entry] of Object.entries(clean.processedJoins)) {
+    seqByClient.set(clientId, Math.max(1, Math.floor(Number(entry.lastSeq) || 0)));
+  }
+  for (const player of Array.isArray(players) ? players : []) {
+    if (!player || typeof player !== 'object') continue;
+    if (!isValidClientId(player.clientId)) continue;
+    if (!seqByClient.has(player.clientId)) seqByClient.set(player.clientId, 1);
+  }
+  const processedJoins = {};
+  for (const [clientId, lastSeq] of seqByClient) {
+    processedJoins[clientId] = {
+      lastSeq: Math.max(1, lastSeq),
+      outcome: 'reset',
+      playerId: null,
+      reason: 'TOURNAMENT_RESET',
+      at: now,
+    };
+  }
+  return { processedJoins, kickedClients: {} };
+}
+
 /**
  * 幂等消费扫码报名队列（纯函数，不修改入参）。
  * 返回 { state, syncMeta, changed, stateChanged, metaChanged, decisions }。
@@ -5536,6 +5571,14 @@ function createStore({
     state.log = state.log.slice(0, 100);
   }
 
+  /** 赛况变动后旧账单立即失效，避免观众手机继续显示修改前的过期账单。 */
+  function invalidatePublishedSettlement() {
+    if (state.publishedSettlement == null) return false;
+    state.publishedSettlement = null;
+    log('赛况已变动，自动清除已发布结算账单');
+    return true;
+  }
+
   const api = {
     getState() {
       return state;
@@ -5569,7 +5612,7 @@ function createStore({
         name = `${baseName || fallback} (${suffix})`;
         suffix += 1;
       }
-      pushUndo('添加玩家');
+      if (!(opts && opts.silentUndo)) pushUndo('添加玩家');
       const seat = state.nextSeat;
       const player = {
         id: `p${state.nextPlayerId}`,
@@ -5592,6 +5635,7 @@ function createStore({
       if (!state.settings.hostId) state.settings.hostId = player.id;
       api.addFriend(name);
       log(`${name} 入座 ${seat} 号位${player.source === 'qr' ? '（扫码）' : ''}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player };
     },
@@ -5616,6 +5660,7 @@ function createStore({
       player.name = name;
       api.addFriend(name);
       log(`${oldName} 改名为 ${name}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player, name, renamedFrom: oldName };
     },
@@ -5651,6 +5696,7 @@ function createStore({
       state.settings.hostId = state.players[0].id;
       for (const player of state.players) api.addFriend(player.name);
       log(`录入 ${state.players.length} 名玩家`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, players: state.players };
     },
@@ -5668,6 +5714,7 @@ function createStore({
       state.finished = false;
       state.championId = null;
       log(`移除玩家 ${player.name}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true };
     },
@@ -5730,6 +5777,7 @@ function createStore({
       pushUndo(`重买 ${player.name}`);
       player.rebuys += 1;
       log(`${player.name} 重买第 ${player.rebuys} 次（+${state.settings.buyIn} 元）`, 'rebuy');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player, gate };
     },
@@ -5755,6 +5803,7 @@ function createStore({
         state.championId = champion.id;
         log(`${champion.name} 自动封冠，比赛结束`, 'champion');
       }
+      invalidatePublishedSettlement();
       emit();
       return {
         ok: true,
@@ -5772,18 +5821,42 @@ function createStore({
       const entry = undoStack.pop();
       if (!entry) return { ok: false, error: '没有可撤销的操作' };
       const snapshot = entry.snapshot;
+      const currentPlayers = Array.isArray(state.players) ? state.players : [];
+      const snapshotPlayers = Array.isArray(snapshot.players) ? snapshot.players : [];
+      const snapshotIds = new Set(snapshotPlayers.map((player) => player.id));
+      const snapshotClients = new Set(
+        snapshotPlayers.map((player) => player.clientId).filter(Boolean),
+      );
+      // 撤销只回滚局主自己的操作，期间刚扫码入座的新玩家必须保留，避免被快照吞掉。
+      const preservedQr = currentPlayers.filter((player) => (
+        player
+        && player.source === 'qr'
+        && !snapshotIds.has(player.id)
+        && !(player.clientId && snapshotClients.has(player.clientId))
+      ));
+      const restoredPlayers = [...snapshotPlayers, ...preservedQr].sort((a, b) => a.seat - b.seat);
       state.settings = snapshot.settings;
-      state.players = snapshot.players;
+      state.players = restoredPlayers;
       state.friends = snapshot.friends;
       state.positions = snapshot.positions;
       state.finished = snapshot.finished;
       state.championId = snapshot.championId;
-      state.nextPlayerId = snapshot.nextPlayerId;
-      state.nextSeat = snapshot.nextSeat;
+      state.nextPlayerId = Math.max(
+        Number(snapshot.nextPlayerId) || 1,
+        ...restoredPlayers.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+      );
+      state.nextSeat = Math.max(
+        Number(snapshot.nextSeat) || 1,
+        ...restoredPlayers.map((player) => player.seat + 1),
+      );
       state.log = snapshot.log;
+      invalidatePublishedSettlement();
       log(`撤销：${entry.label}`);
+      if (preservedQr.length) {
+        log(`撤销已保留期间新扫码入座的 ${preservedQr.map((player) => player.name).join('、')}`);
+      }
       emit();
-      return { ok: true, label: entry.label };
+      return { ok: true, label: entry.label, preservedQr: preservedQr.map((player) => player.id) };
     },
 
     updateSettings(patch = {}) {
@@ -5816,6 +5889,7 @@ function createStore({
         state.settings.hostId = state.players[0]?.id || null;
       }
       log('更新比赛设置');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, settings: state.settings };
     },
@@ -5901,8 +5975,11 @@ function createStore({
         state.championId = source.championId != null ? String(source.championId) : null;
       }
       if (Array.isArray(source.log)) state.log = clone(source.log).slice(0, 100);
-      if (source.timer && typeof source.timer === 'object') {
-        state.timer = sanitizeTimer(source.timer, createInitialState().timer);
+      const remoteTimer = snapshot.timer && typeof snapshot.timer === 'object'
+        ? snapshot.timer
+        : source.timer;
+      if (remoteTimer && typeof remoteTimer === 'object') {
+        state.timer = sanitizeTimer(remoteTimer, createInitialState().timer);
       }
       if (snapshot.publishedSettlement !== undefined) {
         state.publishedSettlement = sanitizePublishedSettlement(snapshot.publishedSettlement);
@@ -6858,6 +6935,7 @@ function guestNextJoinSeq({ kind = 'join' } = {}) {
   const kickedSeq = Math.max(0, Number(kicked && kicked.minJoinSeq) || 0);
   let base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
   if (kind === 'rejoin' && kickedSeq > 0) base = Math.max(base, kickedSeq - 1);
+  if (kind === 'reset') base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
   return base + 1;
 }
 
@@ -6981,6 +7059,19 @@ function renderGuestJoinCard(state) {
       html += '<p class="guest-hint">已重新提交入座申请，等待局主确认…</p>';
     }
     html += '</div>';
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full && !state.finished) {
+    const savedName = guestNickname || '';
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">新局已开始</span><strong>新的一局已开始，点击重新入座</strong></div>
+      <p class="guest-hint">上一局已重置，为避免幽灵自动入座，需要你手动确认重新上桌。</p>
+      <form class="guest-form" id="guestResetRejoinForm">
+        <input id="guestResetRejoinInput" type="text" maxlength="12" placeholder="昵称（1-12 字）" value="${escapeHtml(savedName)}" autocomplete="off" />
+        <button class="btn primary small" type="submit">重新入座</button>
+      </form>`;
+    if (pending && pending.kind === 'reset') {
+      html += '<p class="guest-hint">已提交重新入座申请，等待局主确认…</p>';
+    }
+    html += '</div>';
   } else if (state.finished) {
     html = '<div class="guest-identity"><p class="guest-hint">比赛已结束，感谢观赛。</p></div>';
   } else if (!joinOpen) {
@@ -7094,6 +7185,10 @@ function renderGuestQuickJoin() {
   } else if (wasKicked) {
     el.guestQuickJoinText.textContent = '你已被移出座位，可在座位页手动重新申请入座';
     el.btnGuestQuickJoin.textContent = '去座位页';
+    el.btnGuestQuickJoin.hidden = false;
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full) {
+    el.guestQuickJoinText.textContent = '新的一局已开始，点击重新入座';
+    el.btnGuestQuickJoin.textContent = '重新入座';
     el.btnGuestQuickJoin.hidden = false;
   } else if (!joinOpen) {
     el.guestQuickJoinText.textContent = '局主已锁定报名，当前仅可观赛';
@@ -7255,6 +7350,7 @@ function persistHostRuntimeRecord() {
     createdAt: Number.isFinite(Number(meta.createdAt)) ? Number(meta.createdAt) : Date.now(),
     status: meta.status === 'closed' ? 'closed' : 'active',
     closedAt: meta.closedAt != null ? meta.closedAt : null,
+    syncMeta: sanitizeSyncMeta(syncRuntime.syncMeta),
   });
 }
 
@@ -7330,7 +7426,10 @@ function buildHostControllerOptions() {
       };
     },
     getSyncMeta: () => syncRuntime.syncMeta,
-    setSyncMeta: (meta) => { syncRuntime.syncMeta = meta; },
+    setSyncMeta: (meta) => {
+      syncRuntime.syncMeta = sanitizeSyncMeta(meta);
+      persistHostRuntimeRecord();
+    },
     applyReconciledState: (nextState) => {
       syncRuntime.applyingRemote = true;
       try {
@@ -7338,6 +7437,7 @@ function buildHostControllerOptions() {
       } finally {
         syncRuntime.applyingRemote = false;
       }
+      persistHostRuntimeRecord();
     },
     setHostMeta: (meta) => {
       syncRuntime.hostMeta = { ...(syncRuntime.hostMeta || {}), ...meta };
@@ -7391,6 +7491,7 @@ async function openHostRoomFlow() {
     }
     syncRuntime.roomCode = result.roomCode;
     syncRuntime.hostToken = generateHostToken();
+    syncRuntime.syncMeta = { processedJoins: {}, kickedClients: {} };
     syncRuntime.hostMeta = normalizeHostMetaRecord({
       ...(syncRuntime.hostMeta || {}),
       ...(controller.getHostMeta() || {}),
@@ -7430,6 +7531,7 @@ function restoreHostRoomOnInit() {
   syncRuntime.roomCode = code;
   syncRuntime.hostToken = record.hostToken;
   syncRuntime.hostMeta = normalizeHostMetaRecord(record);
+  syncRuntime.syncMeta = sanitizeSyncMeta(record.syncMeta);
   try {
     const controller = createSyncController(buildHostControllerOptions());
     syncRuntime.controller = controller;
@@ -7535,7 +7637,7 @@ async function submitGuestJoin({ nickname, kind = 'join' } = {}) {
   showToast(
     kind === 'rename'
       ? '已提交改名，稍后同步'
-      : kind === 'rejoin'
+      : kind === 'rejoin' || kind === 'reset'
         ? '已重新申请入座，等待局主确认'
         : '已提交入座申请，等待局主确认',
   );
@@ -8087,9 +8189,12 @@ function bindEvents() {
   });
   el.btnGuestQuickJoin.addEventListener('click', () => {
     if (!isGuestMode()) return;
-    activateTab('seats');
+    if (window.matchMedia('(min-width: 768px)').matches) openPanel('seats');
+    else activateTab('seats');
     setTimeout(() => {
-      const input = document.getElementById('guestNicknameInput') || document.getElementById('guestRejoinInput');
+      const input = document.getElementById('guestNicknameInput')
+        || document.getElementById('guestRejoinInput')
+        || document.getElementById('guestResetRejoinInput');
       if (input) input.focus();
     }, 40);
   });
@@ -8107,6 +8212,9 @@ function bindEvents() {
     } else if (form.id === 'guestRejoinForm') {
       const input = form.querySelector('#guestRejoinInput');
       submitGuestJoin({ nickname: input ? input.value : '', kind: 'rejoin' });
+    } else if (form.id === 'guestResetRejoinForm') {
+      const input = form.querySelector('#guestResetRejoinInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'reset' });
     }
   });
 
@@ -8154,9 +8262,14 @@ function bindEvents() {
     if (isGuestMode()) return;
     askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
       if (isGuestMode()) return;
+      syncRuntime.syncMeta = buildTournamentResetSyncMeta({
+        syncMeta: syncRuntime.syncMeta,
+        players: store.getState().players,
+        nowMs: Date.now(),
+      });
+      persistHostRuntimeRecord();
       store.resetTournament();
       makeTimer();
-      syncRuntime.syncMeta = { processedJoins: {}, kickedClients: {} };
       if (syncRuntime.controller && typeof syncRuntime.controller.resetForNewGame === 'function') {
         syncRuntime.controller.resetForNewGame();
       }
@@ -8218,7 +8331,8 @@ function bindEvents() {
       else showToast(`已改名为 ${res.name}`);
     } else if (action === 'remove') {
       if (player && player.clientId && syncRuntime.controller && typeof syncRuntime.controller.kickFold === 'function') {
-        syncRuntime.syncMeta = syncRuntime.controller.kickFold(syncRuntime.syncMeta, player.clientId);
+        syncRuntime.syncMeta = sanitizeSyncMeta(syncRuntime.controller.kickFold(syncRuntime.syncMeta, player.clientId));
+        persistHostRuntimeRecord();
       }
       const res = store.removePlayer(id);
       if (!res.ok) showToast(res.error, 'error');
