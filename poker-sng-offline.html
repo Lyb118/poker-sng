@@ -1,0 +1,4636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07130f" />
+  <meta name="description" content="6-9 人朋友局德州扑克 SNG：防漂移计时、升盲提醒、重买门禁、双模式结算与微信战报。" />
+  <title>朋友局 SNG · 德州扑克计时与结算</title>
+  <style>
+:root {
+  --bg: #07130f;
+  --bg-deep: #040c09;
+  --felt: #0d3528;
+  --felt-2: #0a281f;
+  --panel: rgba(12, 40, 31, 0.78);
+  --panel-solid: #0c281f;
+  --line: rgba(245, 208, 118, 0.18);
+  --line-strong: rgba(245, 208, 118, 0.42);
+  --gold: #f5d076;
+  --gold-2: #d9ac55;
+  --gold-soft: rgba(245, 208, 118, 0.14);
+  --emerald: #47e0a0;
+  --emerald-2: #2f9e72;
+  --coral: #ff7a6b;
+  --amber: #ffc857;
+  --ink: #f4efdf;
+  --muted: #9fb8ab;
+  --muted-2: #789488;
+  --danger: #ff8a7a;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  --radius: 16px;
+  --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  background:
+    radial-gradient(1100px 620px at 50% -12%, rgba(35, 104, 78, 0.5), transparent 62%),
+    radial-gradient(760px 520px at 108% 108%, rgba(245, 208, 118, 0.08), transparent 68%),
+    repeating-linear-gradient(35deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 5px),
+    linear-gradient(160deg, #06100d 0%, #0a2119 46%, #06130f 100%);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, transparent 35%, rgba(0, 0, 0, 0.34) 100%);
+  z-index: 0;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
+  font-family: var(--font-serif);
+}
+
+.num, .clock, .blind-value, .metric, .stat, .money {
+  font-variant-numeric: tabular-nums;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px clamp(16px, 2.4vw, 32px);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(5, 17, 13, 0.92), rgba(7, 25, 19, 0.62));
+  backdrop-filter: blur(12px);
+  min-height: 68px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, rgba(245, 208, 118, 0.18), rgba(7, 24, 18, 0.6));
+  box-shadow: inset 0 0 18px rgba(245, 208, 118, 0.08);
+  flex: none;
+}
+
+.brand-copy { min-width: 0; }
+
+.brand-copy h1 {
+  color: var(--gold);
+  font-size: clamp(17px, 1.6vw, 22px);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.brand-copy p {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+  letter-spacing: 0.06em;
+}
+
+.top-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--gold);
+  background: var(--gold-soft);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.status-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-2);
+  box-shadow: 0 0 8px currentColor;
+}
+
+.status-pill.running::before { background: var(--emerald); }
+.status-pill.paused::before { background: var(--amber); }
+.status-pill.done::before { background: var(--gold); }
+
+.top-hint {
+  color: var(--muted-2);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.icon-btn {
+  border: 1px solid var(--line);
+  background: rgba(7, 27, 20, 0.55);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.icon-btn:hover { border-color: var(--line-strong); background: rgba(245, 208, 118, 0.08); }
+.icon-btn:active { transform: translateY(1px); }
+.icon-btn.gold { color: var(--gold); border-color: var(--line-strong); }
+
+/* ---------- Main / timer ---------- */
+.main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.timer-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(7px, 1.15vh, 14px);
+  padding: clamp(12px, 2vh, 24px) clamp(16px, 3vw, 44px) clamp(10px, 1.6vh, 18px);
+  overflow: hidden;
+}
+
+.timer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kicker {
+  color: var(--muted-2);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+
+.stage-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.stage-line h2 {
+  color: var(--gold);
+  font-size: clamp(24px, 3vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.stage-meta {
+  color: var(--muted);
+  font-size: clamp(12px, 1.1vw, 14px);
+  letter-spacing: 0.08em;
+}
+
+.timer-tools { text-align: right; }
+
+.mini-status {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.clock-zone {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.clock {
+  color: var(--gold);
+  font-weight: 500;
+  font-size: clamp(4.4rem, 16vh, 11rem);
+  line-height: 0.96;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 38px rgba(245, 208, 118, 0.18),
+    0 2px 0 rgba(0, 0, 0, 0.5);
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+
+.clock.warn {
+  color: var(--amber);
+  text-shadow: 0 0 36px rgba(255, 200, 87, 0.4);
+}
+
+.clock.danger {
+  color: var(--coral);
+  text-shadow: 0 0 42px rgba(255, 122, 107, 0.55);
+  animation: clock-flicker 0.9s ease-in-out infinite;
+}
+
+.clock.paused { opacity: 0.7; }
+
+@keyframes clock-flicker {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.42; }
+}
+
+.clock-caption {
+  margin-top: 8px;
+  color: var(--muted-2);
+  font-size: 12px;
+  letter-spacing: 0.26em;
+}
+
+.progress-track {
+  width: min(680px, 74%);
+  height: 5px;
+  margin-top: clamp(10px, 2vh, 20px);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.progress-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--emerald-2), var(--gold));
+  box-shadow: 0 0 14px rgba(245, 208, 118, 0.4);
+  transition: width 0.25s linear, background 0.4s ease;
+}
+
+.progress-bar.warn { background: linear-gradient(90deg, var(--gold-2), var(--amber)); }
+.progress-bar.danger { background: linear-gradient(90deg, var(--coral), #ff4b3a); }
+
+.blind-strip {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(10px, 1.4vh, 16px) clamp(16px, 2.4vw, 28px);
+  background:
+    linear-gradient(180deg, rgba(245, 208, 118, 0.07), rgba(7, 24, 18, 0.4)),
+    radial-gradient(800px 200px at 50% 0%, rgba(71, 224, 160, 0.05), transparent 70%);
+  box-shadow: var(--shadow);
+}
+
+.blind-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: none;
+}
+
+.blind-label {
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+.blind-value {
+  color: var(--gold);
+  font-size: clamp(26px, 3.6vw, 44px);
+  line-height: 1;
+}
+
+.blind-divider {
+  width: 1px;
+  height: 34px;
+  background: var(--line-strong);
+  flex: none;
+}
+
+.blind-note {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot.emerald { background: var(--emerald); box-shadow: 0 0 8px rgba(71, 224, 160, 0.7); }
+
+.next-level {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 4px;
+  min-height: 24px;
+}
+
+.next-kicker {
+  color: var(--muted-2);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  flex: none;
+}
+
+.next-level strong { color: var(--ink); font-size: clamp(13px, 1.2vw, 15px); font-weight: 500; }
+.next-detail { color: var(--muted-2); font-size: 12px; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(20, 58, 45, 0.9), rgba(9, 32, 24, 0.92));
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+}
+
+.btn:hover { border-color: var(--line-strong); background: linear-gradient(180deg, rgba(28, 76, 59, 0.95), rgba(12, 40, 30, 0.95)); }
+.btn:active { transform: translateY(1px); }
+
+.btn.primary {
+  border-color: rgba(245, 208, 118, 0.62);
+  color: #102018;
+  background: linear-gradient(180deg, #f7dc98, #d9ac55);
+  font-weight: 700;
+  box-shadow: 0 4px 18px rgba(245, 208, 118, 0.2);
+}
+
+.btn.primary:hover { background: linear-gradient(180deg, #ffe7ae, #e7bb63); }
+
+.btn.gold-outline { color: var(--gold); border-color: var(--line-strong); }
+.btn.danger-outline { color: var(--danger); border-color: rgba(255, 138, 122, 0.4); }
+
+.key {
+  display: inline-block;
+  border: 1px solid rgba(16, 32, 24, 0.3);
+  border-radius: 5px;
+  padding: 0 5px;
+  font-size: 10px;
+  margin-right: 4px;
+}
+
+.rebuy-note {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+}
+
+.rebuy-note.closed { color: var(--coral); }
+.rebuy-note.last { color: var(--amber); }
+
+.boards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr);
+  gap: clamp(10px, 1.4vw, 16px);
+  margin-top: auto;
+}
+
+.board {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(10px, 1.2vh, 15px) clamp(14px, 1.6vw, 20px);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.035), rgba(6, 22, 16, 0.5));
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.board h3 {
+  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.prize-board {
+  background:
+    radial-gradient(600px 200px at 100% 0%, rgba(245, 208, 118, 0.09), transparent 70%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.035), rgba(6, 22, 16, 0.5));
+}
+
+.board-grid {
+  display: grid;
+  gap: 6px 18px;
+}
+
+.board-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.board-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.board-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metric-label {
+  color: var(--muted-2);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric {
+  color: var(--ink);
+  font-size: clamp(18px, 2vw, 26px);
+  line-height: 1.1;
+}
+
+.metric.gold { color: var(--gold); }
+.metric.emerald { color: var(--emerald); }
+
+.quick-log {
+  color: var(--muted-2);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+}
+
+/* ---------- Panels shell ---------- */
+.panels-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+}
+
+.panels-shell.open { display: block; }
+
+.panel-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 9, 7, 0.68);
+  backdrop-filter: blur(8px);
+}
+
+.panels-card {
+  position: absolute;
+  inset: clamp(16px, 3.5vh, 40px) max(18px, 5vw);
+  max-width: 1180px;
+  margin: 0 auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background:
+    radial-gradient(900px 300px at 20% 0%, rgba(245, 208, 118, 0.06), transparent 60%),
+    linear-gradient(160deg, rgba(12, 40, 31, 0.98), rgba(5, 18, 13, 0.99));
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panels-head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.panel-tabs-desktop {
+  margin-right: auto;
+  color: var(--muted-2);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+#panelsShell .panel {
+  display: none;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(16px, 2.4vh, 26px) clamp(18px, 3vw, 32px) 32px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 208, 118, 0.3) transparent;
+}
+
+#panelsShell .panel.is-active { display: block; }
+
+.panel-titleline {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.panel-titleline h2 {
+  color: var(--gold);
+  font-size: clamp(21px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.badge {
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--gold);
+  background: var(--gold-soft);
+  padding: 6px 12px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.muted { color: var(--muted); font-size: 12px; }
+
+/* ---------- Seats ---------- */
+.tool-block {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  margin-bottom: 14px;
+}
+
+.add-player {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.add-player input {
+  flex: 1 1 220px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(3, 14, 10, 0.72);
+  padding: 10px 12px;
+  outline: none;
+}
+
+.add-player input:focus { border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 208, 118, 0.1); }
+
+.friend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+  min-height: 4px;
+}
+
+.friend-chip {
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.friend-chip:hover { color: var(--gold); border-style: solid; }
+
+.seat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.position-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pos {
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.pos.btn { color: var(--gold); border-color: var(--line-strong); background: var(--gold-soft); }
+.pos.sb { color: var(--emerald); border-color: rgba(71, 224, 160, 0.34); background: rgba(71, 224, 160, 0.07); }
+.pos.bb { color: var(--coral); border-color: rgba(255, 122, 107, 0.34); background: rgba(255, 122, 107, 0.07); }
+
+.seat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.seat-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(5, 19, 14, 0.5));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.seat-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--line-strong);
+}
+
+.seat-card.eliminated { opacity: 0.52; }
+.seat-card.eliminated::before { background: var(--coral); }
+.seat-card.champion { border-color: var(--gold-2); box-shadow: 0 0 22px rgba(245, 208, 118, 0.12); }
+.seat-card.champion::before { background: var(--gold); }
+
+.seat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seat-index {
+  color: var(--muted-2);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+
+.seat-name {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat-pos {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pos-tag {
+  border-radius: 5px;
+  padding: 2px 5px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.pos-tag.btn { color: #202418; background: var(--gold); border-color: var(--gold); }
+.pos-tag.sb { color: #07130f; background: var(--emerald); border-color: var(--emerald); }
+.pos-tag.bb { color: #2a0d0a; background: var(--coral); border-color: var(--coral); }
+
+.seat-stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.seat-stats strong { color: var(--ink); font-weight: 500; }
+
+.seat-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.btn.small {
+  padding: 6px 9px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+.seat-note {
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.empty-state {
+  grid-column: 1 / -1;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.activity {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.activity h3 { color: var(--muted); font-size: 12px; letter-spacing: 0.14em; margin-bottom: 8px; }
+
+.activity ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow: auto;
+}
+
+.activity li {
+  color: var(--muted-2);
+  font-size: 11px;
+  border-left: 2px solid var(--line);
+  padding-left: 8px;
+}
+
+.activity li strong { color: var(--muted); font-weight: 500; }
+
+/* ---------- Rules ---------- */
+.rules-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rule-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.rule-card h3 { color: var(--gold); font-size: 15px; margin-bottom: 10px; font-weight: 600; }
+
+.chip-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.chip-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 9px;
+  min-width: 108px;
+}
+
+.chip-disc {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px dashed rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 700;
+  flex: none;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.18), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.chip-meta { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+.chip-meta strong { color: var(--ink); font-size: 12px; font-weight: 600; }
+
+.rules-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.rules-list li { margin-bottom: 5px; }
+.rules-list li::marker { color: var(--gold-2); }
+
+.table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: auto;
+  max-height: 300px;
+  margin-bottom: 20px;
+}
+
+.blind-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.blind-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #0d2b22;
+  color: var(--muted-2);
+  font-weight: 500;
+  text-align: left;
+  padding: 9px 10px;
+  letter-spacing: 0.08em;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.blind-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(245, 208, 118, 0.08);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.blind-table tr.current td {
+  color: var(--gold);
+  background: rgba(245, 208, 118, 0.09);
+  font-weight: 600;
+}
+
+.blind-table tr.break-row td {
+  color: var(--emerald);
+  background: rgba(71, 224, 160, 0.05);
+}
+
+.blind-table tr.break-row.current td {
+  color: var(--gold);
+  background: rgba(245, 208, 118, 0.12);
+}
+
+.section-heading {
+  color: var(--gold);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 4px 0 12px;
+  letter-spacing: 0.04em;
+}
+
+.section-heading .muted { font-family: var(--font-sans); font-weight: 400; margin-left: 6px; }
+
+.hand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.hand-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.hand-card svg { width: 100%; height: auto; display: block; border-radius: 8px; background: rgba(3, 15, 11, 0.55); }
+
+.hand-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 7px; }
+.hand-rank { color: var(--gold); font-size: 13px; font-weight: 600; }
+.hand-order { color: var(--muted-2); font-size: 10px; letter-spacing: 0.1em; }
+.hand-desc { color: var(--muted); font-size: 11px; margin-top: 2px; line-height: 1.5; }
+
+/* ---------- Settlement ---------- */
+.host-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.host-select select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0a241b;
+  padding: 7px 9px;
+  color: var(--ink);
+  max-width: 160px;
+}
+
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.mode-tab {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+}
+
+.mode-tab.is-active {
+  color: #122015;
+  background: linear-gradient(180deg, #f7dc98, #d9ac55);
+  border-color: var(--gold);
+  font-weight: 700;
+}
+
+.mode-desc {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 12px;
+}
+
+.mode-desc strong { color: var(--gold); font-weight: 600; }
+
+.status-line { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.status-line.ok { color: var(--emerald); }
+.status-line.bad { color: var(--coral); }
+
+.method-toggle {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.method-toggle label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.method-toggle input { accent-color: var(--gold-2); }
+
+.stack-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stack-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.stack-row span { flex: 1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-row input {
+  width: 112px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(3, 14, 10, 0.7);
+  padding: 8px 9px;
+  outline: none;
+  text-align: right;
+}
+.stack-row input:focus { border-color: var(--gold-2); }
+
+.stack-check { font-size: 12px; margin-bottom: 12px; color: var(--muted); }
+.stack-check.ok { color: var(--emerald); }
+.stack-check.bad { color: var(--coral); }
+
+.result-area { margin-top: 18px; }
+.result-area:empty { display: none; }
+
+.result-card {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 16px;
+  background:
+    radial-gradient(600px 200px at 100% 0%, rgba(245, 208, 118, 0.07), transparent 70%),
+    rgba(255, 255, 255, 0.025);
+}
+
+.result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.result-head h3 { color: var(--gold); font-size: 17px; }
+.result-head span { color: var(--muted); font-size: 12px; }
+
+.summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pill {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pill strong { color: var(--ink); font-weight: 600; }
+.pill.first { color: var(--gold); border-color: var(--line-strong); }
+.pill.fund { color: var(--emerald); border-color: rgba(71, 224, 160, 0.35); }
+
+.result-table-wrap { overflow-x: auto; margin-bottom: 12px; }
+
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 520px;
+}
+
+.result-table th {
+  text-align: left;
+  color: var(--muted-2);
+  font-weight: 500;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.result-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(245, 208, 118, 0.08);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.result-table td.name { color: var(--ink); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.result-table td.pos { color: var(--emerald); }
+.result-table td.neg { color: var(--coral); }
+.result-table td.zero { color: var(--muted-2); }
+
+.transfer-box {
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.transfer-box strong { color: var(--gold); }
+.transfer-box .fund-line { color: var(--emerald); }
+
+.report-preview {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(2, 10, 7, 0.55);
+  color: var(--muted);
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.result-error { color: var(--coral); font-size: 13px; line-height: 1.6; }
+
+/* ---------- Mobile tabbar ---------- */
+.tabbar {
+  display: none;
+  grid-template-columns: repeat(4, 1fr);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: rgba(5, 18, 13, 0.96);
+  border-top: 1px solid var(--line-strong);
+  backdrop-filter: blur(14px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 9px 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.tab-btn span { font-size: 17px; line-height: 1.15; }
+.tab-btn.is-active { color: var(--gold); }
+.tab-btn.is-active span { filter: drop-shadow(0 0 8px rgba(245, 208, 118, 0.4)); }
+
+/* ---------- Banner / toast / modal ---------- */
+.banner {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, rgba(9, 34, 25, 0.58), rgba(2, 8, 6, 0.84));
+  backdrop-filter: blur(5px);
+  pointer-events: none;
+}
+
+.banner[hidden] { display: none; }
+
+.banner-card {
+  pointer-events: auto;
+  position: relative;
+  width: min(880px, 92vw);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  padding: clamp(24px, 4vh, 48px) clamp(24px, 5vw, 64px);
+  text-align: center;
+  background:
+    radial-gradient(700px 260px at 50% 0%, rgba(245, 208, 118, 0.13), transparent 70%),
+    linear-gradient(160deg, rgba(14, 48, 36, 0.98), rgba(4, 16, 11, 0.99));
+  box-shadow: 0 30px 100px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  animation: banner-pop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.banner-card.break { border-color: rgba(71, 224, 160, 0.6); background: radial-gradient(700px 260px at 50% 0%, rgba(71, 224, 160, 0.14), transparent 70%), linear-gradient(160deg, rgba(10, 44, 33, 0.98), rgba(3, 15, 11, 0.99)); }
+.banner-card.warning { border-color: rgba(255, 200, 87, 0.7); }
+.banner-card.champion { border-color: var(--gold); box-shadow: 0 0 120px rgba(245, 208, 118, 0.3); }
+
+@keyframes banner-pop {
+  from { opacity: 0; transform: scale(0.92) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.banner-kicker {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.banner-card h2 {
+  color: var(--gold);
+  font-size: clamp(34px, 7vw, 82px);
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 44px rgba(245, 208, 118, 0.28);
+}
+
+.banner-detail {
+  color: var(--ink);
+  font-size: clamp(14px, 1.8vw, 20px);
+  margin-top: 14px;
+  line-height: 1.6;
+}
+
+.banner-close {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--muted);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.banner-close:hover { color: var(--gold); border-color: var(--line-strong); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 120;
+  max-width: min(560px, 90vw);
+  padding: 11px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(8, 29, 21, 0.97);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.toast[hidden] { display: none; }
+.toast.error { border-color: rgba(255, 122, 107, 0.6); color: #ffd7d2; }
+.toast.ok { border-color: rgba(71, 224, 160, 0.5); }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(2, 8, 6, 0.74);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+}
+
+.modal[hidden] { display: none; }
+
+.modal-card {
+  width: min(680px, 96vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  padding: 20px;
+  background: linear-gradient(160deg, #0d2b22, #071a13);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.modal-head h2 { color: var(--gold); font-size: 19px; font-family: var(--font-serif); letter-spacing: 0.05em; }
+
+.modal-close {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.modal-close:hover { color: var(--gold); border-color: var(--line-strong); }
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field.wide, .check.wide, .split-sum.wide, .settings-hint.wide, .settings-error.wide { grid-column: 1 / -1; }
+
+.field input {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(3, 14, 10, 0.72);
+  padding: 9px 11px;
+  color: var(--ink);
+  outline: none;
+}
+
+.field input:focus { border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 208, 118, 0.1); }
+
+.check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.check input { accent-color: var(--gold-2); width: 16px; height: 16px; }
+
+.split-sum { color: var(--emerald); font-size: 12px; }
+.split-sum.bad { color: var(--coral); }
+.settings-hint { color: var(--muted-2); font-size: 11px; line-height: 1.6; }
+.settings-error { color: var(--coral); font-size: 12px; min-height: 1em; }
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.confirm-card { width: min(440px, 94vw); }
+.confirm-card p { color: var(--muted); font-size: 13px; line-height: 1.8; }
+
+/* ---------- Responsive: tablet ---------- */
+@media (max-width: 1180px) {
+  .top-hint { display: none; }
+  .board-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-log { display: none; }
+}
+
+/* ---------- Responsive: mobile ---------- */
+@media (max-width: 767px) {
+  html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+
+  body::before { position: fixed; }
+
+  .app {
+    height: auto;
+    min-height: 100dvh;
+    display: block;
+    overflow: visible;
+    padding-bottom: calc(66px + env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    min-height: 58px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .brand { gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; }
+  .brand-mark svg { width: 32px; height: 32px; }
+  .brand-copy h1 { font-size: 15px; }
+  .brand-copy p { font-size: 10px; }
+  .top-status { display: none; }
+  .top-actions { gap: 5px; }
+  .top-actions .icon-btn { display: none; padding: 8px 10px; }
+  .top-actions #btnSettings { display: inline-flex; }
+
+  .main { display: block; min-height: 0; overflow: visible; }
+
+  .timer-panel {
+    display: none;
+    height: auto;
+    min-height: calc(100dvh - 126px);
+    padding: 12px 12px 26px;
+    gap: 12px;
+    overflow: visible;
+  }
+
+  body[data-tab="timer"] .timer-panel { display: flex; }
+
+  .timer-head { align-items: center; }
+  .stage-line h2 { font-size: 25px; }
+  .stage-meta { font-size: 11px; }
+  .timer-tools { display: none; }
+
+  .clock-zone { padding: 8px 0 2px; flex: none; }
+  .clock { font-size: clamp(4.6rem, 25vw, 8rem); }
+  .clock-caption { letter-spacing: 0.18em; }
+  .progress-track { width: 92%; margin-top: 12px; }
+
+  .blind-strip {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 12px 14px;
+  }
+  .blind-item { gap: 8px; }
+  .blind-value { font-size: 30px; }
+  .blind-label { font-size: 12px; }
+  .blind-divider { display: none; }
+  .blind-note { margin-left: 0; width: 100%; font-size: 11px; }
+
+  .next-level { flex-wrap: wrap; gap: 4px 10px; }
+  .next-level .next-kicker { width: 100%; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+  .controls .btn { padding: 10px 6px; font-size: 12px; }
+  .controls .btn.primary { grid-column: span 2; }
+  .rebuy-note { font-size: 11px; }
+
+  .boards { grid-template-columns: 1fr; margin-top: 4px; }
+  .board-grid.three, .board-grid.four { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .board-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric { font-size: 20px; }
+
+  .panels-shell {
+    position: static;
+    inset: auto;
+    display: block;
+    background: none;
+    padding: 0 12px 24px;
+  }
+
+  .panel-backdrop, .panels-head { display: none; }
+
+  .panels-card {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+    display: block;
+  }
+
+  #panelsShell .panel {
+    display: none;
+    overflow: visible;
+    padding: 8px 0 20px;
+    min-height: calc(100dvh - 126px);
+  }
+
+  #panelsShell .panel.is-active { display: block; }
+  body[data-tab="timer"] #panelsShell .panel { display: none !important; }
+
+  .panel-titleline h2 { font-size: 21px; }
+  .panel-titleline { margin-bottom: 14px; }
+
+  .rules-grid { grid-template-columns: 1fr; }
+  .seat-grid { grid-template-columns: 1fr; }
+  .hand-grid { grid-template-columns: 1fr; }
+  .table-wrap { max-height: 260px; }
+
+  .settings-grid { grid-template-columns: 1fr; }
+  .field.wide, .check.wide, .split-sum.wide, .settings-hint.wide, .settings-error.wide { grid-column: auto; }
+
+  .mode-tabs { display: grid; grid-template-columns: 1fr; }
+  .mode-tab { text-align: left; }
+  .stack-inputs { grid-template-columns: 1fr; }
+  .result-table { min-width: 460px; }
+
+  .host-select { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .host-select select { max-width: 130px; }
+
+  .tabbar { display: grid; }
+
+  .toast {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: 90vw;
+    font-size: 12px;
+  }
+
+  .banner-card { padding: 26px 18px; }
+  .banner-card h2 { font-size: clamp(32px, 11vw, 56px); }
+  .banner-detail { font-size: 14px; }
+
+  .modal { padding: 12px; align-items: start; }
+  .modal-card { margin-top: max(16px, env(safe-area-inset-top)); max-height: none; }
+}
+
+@media (max-width: 420px) {
+  .board-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .blind-value { font-size: 26px; }
+  .controls .btn { font-size: 11px; }
+}
+
+@media (min-width: 768px) and (max-height: 720px) {
+  .quick-log { display: none; }
+  .rebuy-note { display: none; }
+  .clock { font-size: clamp(4rem, 13vh, 8rem); }
+  .boards { gap: 8px; }
+  .board { padding: 8px 12px; }
+  .metric { font-size: 19px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+
+</style>
+</head>
+<body data-tab="timer">
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
+            <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
+            <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
+          <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+        </div>
+      </div>
+      <div class="top-status">
+        <span class="status-pill" id="statusPill">待开始</span>
+        <span class="top-hint">Space 启停</span>
+      </div>
+      <nav class="top-actions" aria-label="功能入口">
+        <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
+        <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
+        <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
+        <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
+      </nav>
+    </header>
+
+    <main class="main">
+      <section class="timer-panel" id="timerPanel" aria-label="比赛计时">
+        <div class="timer-head">
+          <div>
+            <p class="kicker" id="stageKicker">当前级别</p>
+            <div class="stage-line">
+              <h2 id="stageTitle">第 1 级</h2>
+              <span class="stage-meta" id="levelMeta">12 分钟 · 无前注</span>
+            </div>
+          </div>
+          <div class="timer-tools">
+            <span class="mini-status" id="miniStatus">按 Space 开始</span>
+          </div>
+        </div>
+
+        <div class="clock-zone">
+          <div class="clock" id="clock" aria-live="off">12:00</div>
+          <div class="clock-caption">距本级结束</div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-bar" id="timerProgressBar"></div>
+          </div>
+        </div>
+
+        <div class="blind-strip">
+          <div class="blind-item">
+            <span class="blind-label">小盲</span>
+            <strong class="blind-value num" id="sbValue">100</strong>
+          </div>
+          <div class="blind-divider" aria-hidden="true"></div>
+          <div class="blind-item">
+            <span class="blind-label">大盲</span>
+            <strong class="blind-value num" id="bbValue">200</strong>
+          </div>
+          <div class="blind-note">
+            <span class="dot emerald" aria-hidden="true"></span>
+            <span id="blindUnit">单位：筹码 · 全程无前注</span>
+          </div>
+        </div>
+
+        <div class="next-level">
+          <span class="next-kicker">下一级预告</span>
+          <strong id="nextTitle">第 2 级 · 200 / 400</strong>
+          <span class="next-detail" id="nextDetail">12 分钟后 · 12 分钟</span>
+        </div>
+
+        <div class="controls" aria-label="计时控场">
+          <button class="btn primary" id="btnToggle" type="button"><span class="key">Space</span> 开始</button>
+          <button class="btn" id="btnPrev" type="button">上一级</button>
+          <button class="btn" id="btnNext" type="button">下一级</button>
+          <button class="btn" id="btnMinus" type="button">−1 分钟</button>
+          <button class="btn" id="btnPlus" type="button">+1 分钟</button>
+          <button class="btn" id="btnFullscreen" type="button">全屏</button>
+          <button class="btn gold-outline" id="btnTestSound" type="button">🔔 试听提醒</button>
+        </div>
+        <p class="rebuy-note" id="rebuyLockNote">重买窗口：L1-L4 · 每人最多 2 次</p>
+
+        <div class="boards">
+          <article class="board">
+            <h3>场上概况</h3>
+            <div class="board-grid three">
+              <div><span class="metric-label">存活人数</span><strong class="metric num" id="aliveCount">0</strong></div>
+              <div><span class="metric-label">总筹码</span><strong class="metric num" id="totalChips">0</strong></div>
+              <div><span class="metric-label">平均 BB</span><strong class="metric num" id="avgBB">0</strong></div>
+            </div>
+          </article>
+          <article class="board prize-board">
+            <h3>奖金池</h3>
+            <div class="board-grid four">
+              <div><span class="metric-label">总池</span><strong class="metric gold num" id="poolValue">0</strong></div>
+              <div><span class="metric-label" id="firstPrizeLabel">冠军</span><strong class="metric num" id="firstPrize">0</strong></div>
+              <div><span class="metric-label" id="secondPrizeLabel">亚军</span><strong class="metric num" id="secondPrize">0</strong></div>
+              <div><span class="metric-label" id="fundPrizeLabel">聚餐基金</span><strong class="metric emerald num" id="fundValue">0</strong></div>
+            </div>
+          </article>
+        </div>
+        <p class="quick-log" id="quickLog">准备开赛：录入玩家、随机排座并抽取首手 BTN / SB / BB。</p>
+      </section>
+
+      <div class="panels-shell" id="panelsShell" aria-hidden="true">
+        <div class="panel-backdrop" id="panelBackdrop"></div>
+        <div class="panels-card" role="dialog" aria-modal="true" aria-label="控制面板">
+          <div class="panels-head">
+            <div class="panel-tabs-desktop" aria-hidden="true">
+              <span>控制面板</span>
+            </div>
+            <button class="icon-btn close-panel" id="closePanel" type="button">返回计时</button>
+          </div>
+
+          <section class="panel" id="seatsPanel" data-panel="seats" aria-label="座位与赛程">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">座位与赛程</p>
+                <h2>玩家、重买与淘汰</h2>
+              </div>
+              <span class="badge" id="playerCount">0 / 10 人</span>
+            </div>
+
+            <div class="tool-block">
+              <form class="add-player" id="addPlayerForm">
+                <input id="playerName" type="text" maxlength="24" placeholder="输入玩家名，回车入座" autocomplete="off" />
+                <button class="btn primary" id="btnAddPlayer" type="submit">添加玩家</button>
+                <button class="btn" id="btnQuickSeats" type="button">一键补足座位</button>
+              </form>
+              <div class="friend-chips" id="friendChips" aria-label="历史好友库"></div>
+            </div>
+
+            <div class="seat-toolbar">
+              <button class="btn" id="btnShuffle" type="button">随机排座 + 抽首手</button>
+              <button class="btn" id="btnDraw" type="button">只重抽 BTN</button>
+              <button class="btn" id="btnUndo" type="button">↶ 撤销上一步</button>
+              <button class="btn danger-outline" id="btnResetTournament" type="button">重置本局</button>
+            </div>
+            <div class="position-summary" id="positionSummary">
+              <span class="pos btn">BTN —</span><span class="pos sb">SB —</span><span class="pos bb">BB —</span>
+            </div>
+
+            <div class="seat-grid" id="seatGrid"></div>
+
+            <div class="activity">
+              <h3>操作记录</h3>
+              <ul id="activityLog"></ul>
+            </div>
+          </section>
+
+          <section class="panel" id="rulesPanel" data-panel="rules" aria-label="规则与牌型">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">新手区 · 线下速查</p>
+                <h2>发码、升盲与牌型</h2>
+              </div>
+              <span class="badge">全程无前注</span>
+            </div>
+
+            <div class="rules-grid">
+              <div class="rule-card">
+                <h3>4 色 20,000 发码</h3>
+                <div class="chip-legend" id="chipLegend"></div>
+                <p class="muted" id="rebuyChipHint">重买发码：5,000 × 3 + 1,000 × 5 = 20,000</p>
+                <p class="muted">换码：休息 1 回收 100 换 500；休息 2 回收 500 换 1000，零头向上补齐 1 枚。</p>
+              </div>
+              <div class="rule-card">
+                <h3>线下防扯皮 5 条</h3>
+                <ol class="rules-list" id="tableRules"></ol>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="blind-table" id="blindTable">
+                <thead><tr><th>段</th><th>时长</th><th>小盲</th><th>大盲</th><th>备注</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <h3 class="section-heading">10 级德州牌型图谱 <span class="muted">纯 SVG 绘制</span></h3>
+            <div class="hand-grid" id="handGrid"></div>
+          </section>
+
+          <section class="panel" id="settlePanel" data-panel="settle" aria-label="结算">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">双模式结算</p>
+                <h2>冠亚军结算 / 提前收摊</h2>
+              </div>
+              <label class="host-select">局主
+                <select id="hostSelect"></select>
+              </label>
+            </div>
+
+            <div class="mode-tabs" role="tablist">
+              <button class="mode-tab is-active" id="modeATab" type="button" data-mode="A">模式 A · 打完冠亚军</button>
+              <button class="mode-tab" id="modeBTab" type="button" data-mode="B">模式 B · 提前收摊按筹码</button>
+            </div>
+
+            <div class="mode-body" id="modeABody">
+              <p class="mode-desc" id="modeADesc">免数筹码：按当前奖金比例自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
+              <p class="status-line" id="modeAStatus"></p>
+              <button class="btn primary" id="btnSettleA" type="button">生成结算单与微信战报</button>
+              <div id="resultA" class="result-area"></div>
+            </div>
+
+            <div class="mode-body" id="modeBBody" hidden>
+              <p class="mode-desc" id="modeBDesc">提前收摊：填写场上玩家各自剩余筹码，先按当前比例锁定聚餐基金，剩余按 Chip Chop 或 ICM 公平估值分配。</p>
+              <div class="method-toggle" role="group" aria-label="分配方式">
+                <label><input type="radio" name="settleMethod" value="chip" checked /> 筹码占比 Chip Chop</label>
+                <label><input type="radio" name="settleMethod" value="icm" /> ICM 公平估值</label>
+              </div>
+              <div class="stack-inputs" id="stackInputs"></div>
+              <p class="stack-check" id="stackCheck"></p>
+              <button class="btn primary" id="btnSettleB" type="button">按筹码生成结算单</button>
+              <div id="resultB" class="result-area"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <nav class="tabbar" aria-label="手机端主导航">
+      <button type="button" class="tab-btn is-active" data-tab="timer"><span>⏱</span>计时</button>
+      <button type="button" class="tab-btn" data-tab="seats"><span>♟</span>座位</button>
+      <button type="button" class="tab-btn" data-tab="rules"><span>♠</span>规则牌型</button>
+      <button type="button" class="tab-btn" data-tab="settle"><span>¥</span>结算</button>
+    </nav>
+  </div>
+
+  <div class="banner" id="banner" role="alert" aria-live="assertive" hidden>
+    <div class="banner-card" id="bannerCard">
+      <button class="banner-close" id="bannerClose" type="button" aria-label="关闭提醒">×</button>
+      <p class="banner-kicker" id="bannerKicker">提醒</p>
+      <h2 id="bannerTitle">升盲提醒</h2>
+      <p class="banner-detail" id="bannerDetail"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="modal" id="settingsModal" hidden>
+    <form class="modal-card settings-card" id="settingsForm">
+      <div class="modal-head">
+        <h2>比赛设置</h2>
+        <button class="modal-close" type="button" data-close="settingsModal" aria-label="关闭">×</button>
+      </div>
+      <div class="settings-grid">
+        <label class="field wide">局名
+          <input id="setName" type="text" maxlength="40" />
+        </label>
+        <label class="field">每手买入（元）
+          <input id="setBuyIn" type="number" min="1" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">起始筹码
+          <input id="setStack" type="number" min="100" step="100" inputmode="numeric" />
+        </label>
+        <label class="field">每人最多重买次数
+          <input id="setMaxRebuys" type="number" min="0" max="10" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">默认座位数
+          <input id="setDefaultSeats" type="number" min="2" max="10" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">冠军比例 %
+          <input id="setSplitFirst" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
+        </label>
+        <label class="field">亚军比例 %
+          <input id="setSplitSecond" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
+        </label>
+        <label class="field">聚餐基金比例 %
+          <input id="setSplitFund" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
+        </label>
+        <p class="split-sum wide" id="splitSum">合计 100%</p>
+        <label class="check wide"><input id="setRebuyToFund" type="checkbox" /> 重买款 100% 进聚餐基金（不放大冠亚军奖金）</label>
+        <label class="check"><input id="setSound" type="checkbox" /> 提示音</label>
+        <label class="check"><input id="setVoice" type="checkbox" /> 中文语音播报</label>
+        <label class="check"><input id="setAutoAdvance" type="checkbox" /> 时间到自动进入下一段</label>
+        <p class="settings-hint wide">重买窗口固定为 L1-L4；休息 1 开始后自动锁死。三项比例之和必须等于 100% 才能保存。</p>
+        <p class="settings-error wide" id="settingsError" role="alert"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="settingsModal">取消</button>
+        <button class="btn primary" id="btnSaveSettings" type="submit">保存设置</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-card confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="modal-head">
+        <h2 id="confirmTitle">确认操作</h2>
+        <button class="modal-close" type="button" data-close="confirmModal" aria-label="关闭">×</button>
+      </div>
+      <p id="confirmMessage"></p>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="confirmModal">取消</button>
+        <button class="btn primary" id="confirmOk" type="button">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+(function(){
+'use strict';
+window.__OFFLINE_SINGLE__ = true;
+/* ==== js/config.js ==== */
+/**
+ * 纯配置与规则常量。此模块不依赖浏览器，可在 Node 中直接 import。
+ * 15 个盲注级别 + 2 个休息段；全程无前注。
+ */
+
+const GAME_NAME = 'poker-sng';
+const STATE_VERSION = 3;
+
+const DEFAULT_TOURNAMENT_NAME = '朋友局 · 6 人 SNG';
+const DEFAULT_BUY_IN = 100;
+const DEFAULT_STARTING_STACK = 20000;
+const DEFAULT_MAX_REBUYS = 2;
+const REBUY_UNTIL_LEVEL = 4;
+const MIN_PLAYERS = 2;
+const MAX_PLAYERS = 10;
+const DEFAULT_SEATS = 6;
+
+const DEFAULT_PRIZE_SPLIT = Object.freeze({
+  first: 50,
+  second: 20,
+  fund: 30,
+});
+
+const DEFAULT_SETTINGS = Object.freeze({
+  tournamentName: DEFAULT_TOURNAMENT_NAME,
+  buyIn: DEFAULT_BUY_IN,
+  startingStack: DEFAULT_STARTING_STACK,
+  minPlayers: MIN_PLAYERS,
+  maxPlayers: MAX_PLAYERS,
+  defaultSeats: DEFAULT_SEATS,
+  maxRebuys: DEFAULT_MAX_REBUYS,
+  rebuyUntilLevel: REBUY_UNTIL_LEVEL,
+  rebuyToFund: false,
+  prizeSplit: DEFAULT_PRIZE_SPLIT,
+  soundEnabled: true,
+  voiceEnabled: true,
+  hostId: null,
+  autoAdvance: true,
+});
+
+/**
+ * 完整升盲表（按实际比赛顺序排列，含休息段）。
+ * - 盲注级别：level 1..15，minutes/sb/bb/isBreak=false
+ * - 休息段：level=null，isBreak=true，breakName，afterLevel
+ * 所有金额单位为人民币元。结构中没有前注字段。
+ */
+const BLIND_LEVELS = Object.freeze([
+  { level: 1, minutes: 12, sb: 100, bb: 200, isBreak: false, breakName: null, afterLevel: null },
+  { level: 2, minutes: 12, sb: 200, bb: 400, isBreak: false, breakName: null, afterLevel: null },
+  { level: 3, minutes: 12, sb: 300, bb: 600, isBreak: false, breakName: null, afterLevel: null },
+  { level: 4, minutes: 12, sb: 400, bb: 800, isBreak: false, breakName: null, afterLevel: null },
+  { level: null, minutes: 8, sb: null, bb: null, isBreak: true, breakName: '休息 1', afterLevel: 4 },
+  { level: 5, minutes: 12, sb: 500, bb: 1000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 6, minutes: 12, sb: 1000, bb: 1500, isBreak: false, breakName: null, afterLevel: null },
+  { level: 7, minutes: 12, sb: 1000, bb: 2000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 8, minutes: 12, sb: 1500, bb: 3000, isBreak: false, breakName: null, afterLevel: null },
+  { level: null, minutes: 5, sb: null, bb: null, isBreak: true, breakName: '休息 2', afterLevel: 8 },
+  { level: 9, minutes: 12, sb: 2000, bb: 4000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 10, minutes: 12, sb: 3000, bb: 6000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 11, minutes: 12, sb: 5000, bb: 10000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 12, minutes: 12, sb: 8000, bb: 16000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 13, minutes: 10, sb: 12000, bb: 24000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 14, minutes: 10, sb: 20000, bb: 40000, isBreak: false, breakName: null, afterLevel: null },
+  { level: 15, minutes: 10, sb: 30000, bb: 60000, isBreak: false, breakName: null, afterLevel: null },
+]);
+
+const LEVEL_COUNT = BLIND_LEVELS.filter((entry) => !entry.isBreak).length;
+const BREAK_COUNT = BLIND_LEVELS.filter((entry) => entry.isBreak).length;
+
+/** 起始筹码发码：4 色 29 片，共 20,000。 */
+const STARTING_CHIPS = Object.freeze([
+  { value: 100, count: 10, color: '#e9e4d8', label: '白/灰', ink: '#20241f' },
+  { value: 500, count: 8, color: '#8a5a3c', label: '棕', ink: '#ffffff' },
+  { value: 1000, count: 10, color: '#2f8f72', label: '绿', ink: '#ffffff' },
+  { value: 5000, count: 1, color: '#6b4ea3', label: '紫', ink: '#ffffff' },
+]);
+
+/** 重买发码：5000×3 + 1000×5 = 20,000。 */
+const REBUY_CHIPS = Object.freeze([
+  { value: 5000, count: 3, color: '#6b4ea3', label: '紫', ink: '#ffffff' },
+  { value: 1000, count: 5, color: '#2f8f72', label: '绿', ink: '#ffffff' },
+]);
+
+/** 换码安排：休息 1 回收 100 换 500；休息 2 回收 500 换 1000。 */
+const COLOR_UP_PLAN = Object.freeze([
+  { afterLevel: 4, breakName: '休息 1', from: 100, to: 500 },
+  { afterLevel: 8, breakName: '休息 2', from: 500, to: 1000 },
+]);
+
+/** 线下防扯皮 5 条。 */
+const TABLE_RULES = Object.freeze([
+  '行动顺序以庄家按钮为准：按钮左侧小盲，再左侧大盲，翻牌后从按钮左侧第一位开始行动。',
+  '重买只在 L4 结束、进入休息 1 之前有效；每人最多重买 2 次（最多 3 手，封顶 300 元），休息 1 开始后自动锁死。',
+  '换码只在休息 1、休息 2 进行：分别回收全部 100、500 筹码，零头一律向上补齐 1 枚，换码后继续比赛。',
+  '淘汰以筹码清零为准，名次按淘汰先后倒序记录；剩 1 人自动封冠，奖金按赛前约定比例结算。',
+  '任何口头约定以本工具设置与结算单为准；每手开始前确认盲注级别，争议时暂停计时并回看本页规则。',
+]);
+
+/** 10 级德州牌型（从大到小）。 */
+const HAND_RANKINGS = Object.freeze([
+  { key: 'royal', name: '皇家同花顺', desc: '同花色的 10-J-Q-K-A，德州最大牌。', ranks: ['10', 'J', 'Q', 'K', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight-flush', name: '同花顺', desc: '五张连续且同花，如 9-10-J-Q-K 黑桃。', ranks: ['9', '10', 'J', 'Q', 'K'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'four', name: '四条', desc: '四张同点数，如四条 8。', ranks: ['8', '8', '8', '8', 'K'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'full-house', name: '葫芦', desc: '三条 + 一对，如 7-7-7-Q-Q。', ranks: ['7', '7', '7', 'Q', 'Q'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'flush', name: '同花', desc: '五张同花色但不连续。', ranks: ['2', '5', '8', 'J', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight', name: '顺子', desc: '五张连续、花色混合。', ranks: ['4', '5', '6', '7', '8'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'three', name: '三条', desc: '三张同点数，如三条 J。', ranks: ['J', 'J', 'J', '4', '9'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'two-pair', name: '两对', desc: '两组对子，如 A-A 与 6-6。', ranks: ['A', 'A', '6', '6', '10'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'one-pair', name: '一对', desc: '两张同点数，如一对 K。', ranks: ['K', 'K', '5', '8', 'J'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'high-card', name: '高牌', desc: '无对子、无顺子、非同花，比最大单张。', ranks: ['A', 'J', '8', '5', '2'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+]);
+
+function getStructureEntry(index) {
+  return BLIND_LEVELS[index] || null;
+}
+
+function structureIndexForLevel(level) {
+  return BLIND_LEVELS.findIndex((entry) => !entry.isBreak && entry.level === level);
+}
+
+function levelEntry(level) {
+  const index = structureIndexForLevel(level);
+  return index >= 0 ? BLIND_LEVELS[index] : null;
+}
+
+function formatMinutes(minutes) {
+  return `${minutes} 分钟`;
+}
+
+/** 将毫秒格式化为 mm:ss（负数按 0 处理）。 */
+function formatClock(ms) {
+  const safe = Math.max(0, Math.ceil(Number(ms) / 1000));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function formatBlinds(sb, bb) {
+  if (sb == null || bb == null) return '休息';
+  return `${sb} / ${bb}`;
+}
+
+function describeStructureEntry(entry) {
+  if (!entry) return { title: '—', subtitle: '—', kind: 'none' };
+  if (entry.isBreak) {
+    return {
+      title: entry.breakName,
+      subtitle: entry.afterLevel === 4
+        ? `${entry.minutes} 分钟 · 换码（回收 100 换 500）· 重买截止`
+        : `${entry.minutes} 分钟 · 换码（回收 500 换 1000）`,
+      kind: 'break',
+    };
+  }
+  return {
+    title: `第 ${entry.level} 级`,
+    subtitle: `小盲 ${entry.sb} · 大盲 ${entry.bb} · ${entry.minutes} 分钟`,
+    kind: 'level',
+  };
+}
+
+function totalStructureMinutes() {
+  return BLIND_LEVELS.reduce((sum, entry) => sum + entry.minutes, 0);
+}
+
+/**
+ * 校验三项奖金比例：均为非负数字且合计 100。
+ * @returns {{ok:boolean,total:number,error:string|null}}
+ */
+function validatePrizeSplit(split) {
+  const values = [split && split.first, split && split.second, split && split.fund].map((value) => Number(value));
+  if (values.some((value) => !Number.isFinite(value) || value < 0)) {
+    return { ok: false, total: NaN, error: '三项比例必须是大于等于 0 的数字' };
+  }
+  const total = Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100;
+  if (Math.abs(total - 100) > 1e-9) {
+    return { ok: false, total, error: `三项比例合计必须为 100%，当前为 ${total}%` };
+  }
+  return { ok: true, total, error: null };
+}
+
+/**
+ * 计算发码总值，便于自测。
+ * @param {Array<{value:number,count:number}>} chips
+ */
+function chipValueTotal(chips) {
+  return chips.reduce((sum, chip) => sum + Number(chip.value) * Number(chip.count), 0);
+}
+
+function chipCountTotal(chips) {
+  return chips.reduce((sum, chip) => sum + Number(chip.count), 0);
+}
+
+/**
+ * 换码：回收 from 面额的全部筹码，按总值兑换 to 面额，零头向上补齐 1 枚。
+ * @param {Record<number, number>} counts 面额 -> 数量
+ */
+function colorUp(counts, from, to) {
+  const source = Number(counts[from] || 0);
+  const value = source * Number(from);
+  const converted = Math.ceil(value / Number(to));
+  const next = { ...counts };
+  delete next[from];
+  next[to] = Number(next[to] || 0) + converted;
+  return { counts: next, sourceChips: source, sourceValue: value, convertedChips: converted };
+}
+
+/** 汇总每位玩家应付买入（含重买），单位元。 */
+function totalBuyInAmount(players, buyIn) {
+  return players.reduce((sum, player) => sum + (1 + Number(player.rebuys || 0)) * Number(buyIn), 0);
+}
+
+
+/* ==== js/settlement.js ==== */
+/**
+ * 纯结算 / 规则计算模块。不依赖 DOM，可在 Node 中直接 import。
+ * 金额统一以「分」为整数参与计算，避免浮点误差；输出同时保留 cents 字段。
+ */
+
+
+function toCents(yuan) {
+  return Math.round(Number(yuan) * 100);
+}
+
+function fromCents(cents) {
+  return Math.round(Number(cents)) / 100;
+}
+
+function formatMoney(cents) {
+  const value = fromCents(cents);
+  if (Number.isInteger(value)) return String(value);
+  return value.toFixed(2);
+}
+
+function formatSignedMoney(cents) {
+  const value = fromCents(cents);
+  if (value > 0) return `+${formatMoney(cents)}`;
+  return formatMoney(cents);
+}
+
+/**
+ * 最大余数法：把 totalCents 按 weights 精确拆分为整数分，保证总和完全相等。
+ * weights 允许为 0。返回数组与 weights 等长。
+ */
+function allocateCents(totalCents, weights) {
+  const total = Math.round(Number(totalCents));
+  if (!Number.isFinite(total) || total < 0) throw new Error('待分配金额必须是非负整数（分）');
+  const safeWeights = weights.map((weight) => {
+    const value = Number(weight);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  });
+  const weightSum = safeWeights.reduce((sum, value) => sum + value, 0);
+  if (weightSum <= 0) {
+    return safeWeights.map(() => 0);
+  }
+  const raw = safeWeights.map((weight) => (total * weight) / weightSum);
+  const result = raw.map((value) => Math.floor(value));
+  let remainder = total - result.reduce((sum, value) => sum + value, 0);
+  const order = raw
+    .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
+    .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+  for (let i = 0; i < order.length && remainder > 0; i += 1) {
+    result[order[i].index] += 1;
+    remainder -= 1;
+  }
+  return result;
+}
+
+function normalizePlayers(players, buyIn) {
+  if (!Array.isArray(players) || players.length < 2) {
+    throw new Error('至少需要 2 名玩家才能结算');
+  }
+  const buyInCents = toCents(buyIn);
+  if (!Number.isFinite(buyInCents) || buyInCents <= 0) throw new Error('买入金额必须大于 0');
+  return players.map((player, index) => {
+    const rebuys = Math.max(0, Math.floor(Number(player.rebuys || 0)));
+    const paidCents = Number.isFinite(player.paidCents)
+      ? Math.round(player.paidCents)
+      : (1 + rebuys) * buyInCents;
+    return {
+      id: player.id != null ? String(player.id) : `p${index + 1}`,
+      name: player.name || `玩家 ${index + 1}`,
+      rebuys,
+      paidCents,
+    };
+  });
+}
+
+/**
+ * 计算奖池结构。默认按全池 50/20/30 拆分；
+ * rebuyToFund=true 时，初始买入仍按比例拆，所有重买款 100% 进聚餐基金。
+ */
+function computeFinancials({ players, buyIn, prizeSplit, rebuyToFund = false }) {
+  const check = validatePrizeSplit(prizeSplit);
+  if (!check.ok) throw new Error(check.error);
+
+  const normalized = normalizePlayers(players, buyIn);
+  const buyInCents = toCents(buyIn);
+  const totalPoolCents = normalized.reduce((sum, player) => sum + player.paidCents, 0);
+  const initialPoolCents = normalized.length * buyInCents;
+  const rebuyPoolCents = Math.max(0, totalPoolCents - initialPoolCents);
+
+  let championCents;
+  let secondCents;
+  let fundCents;
+
+  if (rebuyToFund) {
+    const [firstPart, secondPart, fundPart] = allocateCents(initialPoolCents, [
+      prizeSplit.first,
+      prizeSplit.second,
+      prizeSplit.fund,
+    ]);
+    championCents = firstPart;
+    secondCents = secondPart;
+    fundCents = fundPart + rebuyPoolCents;
+  } else {
+    [championCents, secondCents, fundCents] = allocateCents(totalPoolCents, [
+      prizeSplit.first,
+      prizeSplit.second,
+      prizeSplit.fund,
+    ]);
+  }
+
+  return {
+    players: normalized,
+    buyInCents,
+    totalPoolCents,
+    initialPoolCents,
+    rebuyPoolCents,
+    championCents,
+    secondCents,
+    fundCents,
+    distributableCents: championCents + secondCents,
+    rebuyToFund: Boolean(rebuyToFund),
+  };
+}
+
+function findHost(players, hostId) {
+  const host = players.find((player) => player.id === hostId) || players[0];
+  return host;
+}
+
+function buildTransfers(results, host, fundCents) {
+  const external = results.filter((result) => result.id !== host.id);
+  return {
+    host: {
+      id: host.id,
+      name: host.name,
+      retainedFundCents: fundCents,
+      personalNetCents: results.find((result) => result.id === host.id)?.netCents ?? 0,
+    },
+    collect: external
+      .filter((result) => result.netCents < 0)
+      .map((result) => ({ id: result.id, name: result.name, amountCents: -result.netCents })),
+    pay: external
+      .filter((result) => result.netCents > 0)
+      .map((result) => ({ id: result.id, name: result.name, amountCents: result.netCents })),
+  };
+}
+
+/**
+ * 模式 A：打完冠亚军，按名次结算。
+ * 要求 players 的 place 恰好覆盖 1..N 且不重复。
+ */
+function settleModeA({
+  players,
+  buyIn,
+  prizeSplit,
+  rebuyToFund = false,
+  hostId = null,
+}) {
+  const financials = computeFinancials({ players, buyIn, prizeSplit, rebuyToFund });
+  const count = financials.players.length;
+  const placeSet = new Set();
+  for (const player of players) {
+    const place = Number(player.place);
+    if (!Number.isInteger(place) || place < 1 || place > count || placeSet.has(place)) {
+      throw new Error('名次不完整或重复：模式 A 需要 1 到 N 名的唯一名次');
+    }
+    placeSet.add(place);
+  }
+
+  const results = financials.players
+    .map((player, index) => {
+      const place = Number(players[index].place);
+      let prizeCents = 0;
+      if (place === 1) prizeCents = financials.championCents;
+      else if (place === 2) prizeCents = financials.secondCents;
+      return {
+        id: player.id,
+        name: player.name,
+        place,
+        rebuys: player.rebuys,
+        paidCents: player.paidCents,
+        prizeCents,
+        netCents: prizeCents - player.paidCents,
+      };
+    })
+    .sort((a, b) => a.place - b.place);
+
+  const host = findHost(results, hostId);
+  const transfers = buildTransfers(results, host, financials.fundCents);
+  const netSum = results.reduce((sum, result) => sum + result.netCents, 0);
+
+  if (netSum + financials.fundCents !== 0) {
+    throw new Error('结算守恒校验失败：净盈亏合计 + 聚餐基金不等于 0');
+  }
+
+  return {
+    mode: 'A',
+    ...financials,
+    players: results,
+    transfers,
+    netSumCents: netSum,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * 标准 Malmuth-Harville ICM：按筹码量与奖金结构计算各名次期望。
+ * payouts 为各名次奖金（单位可为分），按名次从高到低排列。
+ */
+function icmEquities(stacks, payouts) {
+  const chips = stacks.map((value) => {
+    const stack = Number(value);
+    if (!Number.isFinite(stack) || stack < 0) throw new Error('ICM 筹码必须是非负数字');
+    return stack;
+  });
+  if (chips.length === 0) return [];
+  if (chips.reduce((sum, value) => sum + value, 0) <= 0) throw new Error('ICM 筹码总数必须大于 0');
+
+  const prizes = payouts
+    .map((value) => Math.max(0, Number(value) || 0))
+    .slice(0, chips.length);
+  const equities = chips.map(() => 0);
+
+  function walk(active, place, probability) {
+    if (place >= prizes.length || active.length === 0) return;
+    const total = active.reduce((sum, index) => sum + chips[index], 0);
+    if (total <= 0) return;
+    for (const index of active) {
+      const share = chips[index] / total;
+      if (share <= 0) continue;
+      const nextProbability = probability * share;
+      equities[index] += nextProbability * prizes[place];
+      walk(
+        active.filter((item) => item !== index),
+        place + 1,
+        nextProbability,
+      );
+    }
+  }
+
+  walk(
+    chips.map((_, index) => index),
+    0,
+    1,
+  );
+  return equities;
+}
+
+/**
+ * 模式 B：提前收摊按筹码分。
+ * - 锁定 30% 聚餐基金（或按设置）；剩余奖金池按 Chip Chop 或 ICM 分给场上玩家。
+ * - 场上筹码总和必须等于 fieldChips（默认 剩余人数 × 起始筹码）。
+ */
+function settleModeB({
+  players,
+  buyIn,
+  prizeSplit,
+  rebuyToFund = false,
+  hostId = null,
+  chips,
+  startingStack = 20000,
+  fieldChips = null,
+  method = 'chip',
+}) {
+  if (!Array.isArray(chips) || chips.length < 2) {
+    throw new Error('提前收摊至少需要 2 名场上玩家');
+  }
+  const field = chips.map((item, index) => {
+    const stack = Number(item.stack);
+    if (!Number.isInteger(stack) || stack < 0) {
+      throw new Error(`第 ${index + 1} 位玩家的筹码必须是非负整数`);
+    }
+    return {
+      id: item.id != null ? String(item.id) : `p${index + 1}`,
+      name: item.name || `玩家 ${index + 1}`,
+      stack,
+    };
+  });
+  if (new Set(field.map((item) => item.id)).size !== field.length) {
+    throw new Error('场上玩家重复');
+  }
+  if (field.filter((item) => item.stack > 0).length < 2) {
+    throw new Error('至少需要 2 名玩家剩余筹码大于 0 才可使用提前收摊；若仅剩 1 人有筹码，请切回「标准完赛（模式 A）」结算冠亚军');
+  }
+
+  const financials = computeFinancials({ players, buyIn, prizeSplit, rebuyToFund });
+  const knownIds = new Set(financials.players.map((player) => player.id));
+  for (const item of field) {
+    if (!knownIds.has(item.id)) throw new Error(`未知玩家：${item.name}`);
+  }
+
+  const stackSum = field.reduce((sum, item) => sum + item.stack, 0);
+  const totalRebuys = financials.players.reduce((sum, player) => sum + player.rebuys, 0);
+  const expectedChips = fieldChips == null
+    ? Number(startingStack) * (financials.players.length + totalRebuys)
+    : Number(fieldChips);
+  if (!Number.isFinite(expectedChips) || expectedChips <= 0) throw new Error('场上总筹码必须大于 0');
+  if (stackSum !== expectedChips) {
+    const error = new Error(
+      `筹码总数与场上总筹码不一致：填写合计 ${stackSum}，场上总筹码 ${expectedChips}，差额 ${stackSum - expectedChips}`,
+    );
+    error.code = 'STACK_MISMATCH';
+    error.difference = stackSum - expectedChips;
+    throw error;
+  }
+
+  if (method !== 'chip' && method !== 'icm') throw new Error('未知分配方式，仅支持 chip 或 icm');
+  if (financials.distributableCents <= 0) throw new Error('可分配奖金必须大于 0');
+
+  let shareCents;
+  if (method === 'chip') {
+    shareCents = allocateCents(
+      financials.distributableCents,
+      field.map((item) => item.stack),
+    );
+  } else {
+    const rawEquities = icmEquities(
+      field.map((item) => item.stack),
+      [financials.championCents, financials.secondCents],
+    );
+    shareCents = allocateCents(financials.distributableCents, rawEquities);
+  }
+
+  const prizeById = new Map();
+  field.forEach((item, index) => {
+    prizeById.set(item.id, shareCents[index]);
+  });
+
+  const results = financials.players.map((player) => {
+    const prizeCents = prizeById.get(player.id) || 0;
+    return {
+      id: player.id,
+      name: player.name,
+      rebuys: player.rebuys,
+      paidCents: player.paidCents,
+      prizeCents,
+      netCents: prizeCents - player.paidCents,
+      onField: prizeById.has(player.id),
+      stack: field.find((item) => item.id === player.id)?.stack ?? 0,
+    };
+  });
+
+  const host = findHost(results, hostId);
+  const transfers = buildTransfers(results, host, financials.fundCents);
+  const netSum = results.reduce((sum, result) => sum + result.netCents, 0);
+  if (netSum + financials.fundCents !== 0) {
+    throw new Error('结算守恒校验失败：净盈亏合计 + 聚餐基金不等于 0');
+  }
+
+  return {
+    mode: 'B',
+    method,
+    ...financials,
+    players: results.sort((a, b) => b.prizeCents - a.prizeCents),
+    field: field.map((item, index) => ({
+      ...item,
+      shareCents: shareCents[index],
+      chipShare: stackSum > 0 ? item.stack / stackSum : 0,
+      icmEquity: method === 'icm' ? rawEquityAt(field, financials, index) : null,
+    })),
+    transfers,
+    netSumCents: netSum,
+    stackSum,
+    expectedChips,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function rawEquityAt(field, financials, index) {
+  const equities = icmEquities(
+    field.map((item) => item.stack),
+    [financials.championCents, financials.secondCents],
+  );
+  return equities[index];
+}
+
+/**
+ * 重买门禁。state 为 store 状态对象（含 settings/timer/players）。
+ * 仅在 L1-L4 的盲注级别内、玩家未被淘汰且次数未用完时允许。
+ */
+function canRebuy(state, playerId) {
+  const players = state?.players || [];
+  const settings = state?.settings || {};
+  const index = Number(state?.timer?.index ?? 0);
+  const entry = BLIND_LEVELS[index] || null;
+  const player = players.find((item) => item.id === playerId);
+
+  if (!player) return { allowed: false, reason: '找不到该玩家' };
+  if (player.eliminated) return { allowed: false, reason: '该玩家已被淘汰，不能重买' };
+  if (state?.finished) return { allowed: false, reason: '比赛已结束，不能重买' };
+  if (!entry || entry.isBreak || entry.level > Number(settings.rebuyUntilLevel ?? 4)) {
+    return {
+      allowed: false,
+      reason:
+        index >= 4
+          ? '已进入休息 1，重买截止（仅限前 4 级）'
+          : '已超过第 4 级，重买截止',
+    };
+  }
+  if (index < 0) return { allowed: false, reason: '当前级别无效' };
+  const used = Number(player.rebuys || 0);
+  const max = Number(settings.maxRebuys ?? 2);
+  if (used >= max) {
+    return { allowed: false, reason: `重买次数已用完（上限 ${max} 次）` };
+  }
+  return {
+    allowed: true,
+    reason: `重买窗口开放，剩余 ${max - used} 次`,
+    remaining: max - used,
+  };
+}
+
+/**
+ * 生成可直接粘贴到微信群的整块战报/账单。
+ */
+function buildReportText(settlement, meta = {}) {
+  const name = meta.tournamentName || '朋友局 SNG';
+  const date = meta.date || new Date().toISOString().slice(0, 10);
+  const lines = [];
+  const rebuyCount = settlement.players.reduce((sum, player) => sum + Number(player.rebuys || 0), 0);
+  const hands = settlement.players.length + rebuyCount;
+
+  lines.push(`【${name}】`);
+  lines.push(`日期：${date}`);
+  lines.push(
+    settlement.mode === 'A'
+      ? '结算模式：A · 打完冠亚军（免数筹码，按名次）'
+      : `结算模式：B · 提前收摊（${settlement.method === 'icm' ? 'ICM 公平估值' : '筹码占比 Chip Chop'}）`,
+  );
+  lines.push(
+    `买入：${formatMoney(settlement.buyInCents)} 元/手；共 ${settlement.players.length} 人、${rebuyCount} 次重买、合计 ${hands} 手`,
+  );
+  lines.push(`总池：${formatMoney(settlement.totalPoolCents)} 元`);
+  lines.push(
+    `奖金结构：冠军 ${formatMoney(settlement.championCents)} 元 / 亚军 ${formatMoney(settlement.secondCents)} 元 / 聚餐基金 ${formatMoney(settlement.fundCents)} 元`,
+  );
+  lines.push('');
+  lines.push('—— 各人明细 ——');
+
+  const ordered =
+    settlement.mode === 'A'
+      ? [...settlement.players].sort((a, b) => a.place - b.place)
+      : [...settlement.players].sort((a, b) => b.prizeCents - a.prizeCents || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+
+  ordered.forEach((player, index) => {
+    const parts = [];
+    parts.push(`${index + 1}. ${player.name}`);
+    parts.push(`买入 ${1 + Number(player.rebuys || 0)} 手/${formatMoney(player.paidCents)}元`);
+    if (settlement.mode === 'A') {
+      parts.push(`名次 第${player.place}名`);
+    } else if (player.onField) {
+      const fieldItem = settlement.field.find((item) => item.id === player.id);
+      const percent = fieldItem ? (fieldItem.chipShare * 100).toFixed(1) : '0.0';
+      parts.push(`筹码 ${player.stack}（${percent}%）`);
+    } else {
+      parts.push('已淘汰');
+    }
+    parts.push(`奖金 ${formatMoney(player.prizeCents)}元`);
+    parts.push(`净盈亏 ${formatSignedMoney(player.netCents)}元`);
+    lines.push(parts.join(' · '));
+  });
+
+  lines.push('');
+  lines.push('—— 收付指引（统一经局主） ——');
+  lines.push(`局主/买单人：${settlement.transfers.host.name}`);
+  if (settlement.transfers.collect.length === 0 && settlement.transfers.pay.length === 0) {
+    lines.push('无需额外收付，奖金与买入已在局主处结清。');
+  } else {
+    for (const item of settlement.transfers.collect) {
+      lines.push(`${item.name} 向局主支付 ${formatMoney(item.amountCents)} 元`);
+    }
+    for (const item of settlement.transfers.pay) {
+      lines.push(`局主向 ${item.name} 支付 ${formatMoney(item.amountCents)} 元`);
+    }
+  }
+  lines.push(`局主留存聚餐基金：${formatMoney(settlement.transfers.host.retainedFundCents)} 元`);
+  if (settlement.mode === 'B') {
+    lines.push(`场上筹码合计：${settlement.stackSum}（校验通过）`);
+  }
+  lines.push('—— 本账单由 poker-sng 工具生成 ——');
+
+  return lines.join('\n');
+}
+
+
+/* ==== js/timer.js ==== */
+/**
+ * 防漂移倒计时器。纯逻辑，不依赖 DOM。
+ * 运行中始终以 targetEndTime - now() 计算剩余时间，setInterval 只负责刷新。
+ */
+class CountdownTimer {
+  constructor({
+    durationMs = 0,
+    now = () => Date.now(),
+    intervalMs = 200,
+    onTick = null,
+    onExpire = null,
+    setIntervalFn = null,
+    clearIntervalFn = null,
+  } = {}) {
+    this.now = typeof now === 'function' ? now : () => Date.now();
+    this.intervalMs = Math.max(50, Number(intervalMs) || 200);
+    this.onTick = typeof onTick === 'function' ? onTick : null;
+    this.onExpire = typeof onExpire === 'function' ? onExpire : null;
+    this.setIntervalFn =
+      typeof setIntervalFn === 'function'
+        ? setIntervalFn
+        : (handler, delay) => globalThis.setInterval(handler, delay);
+    this.clearIntervalFn =
+      typeof clearIntervalFn === 'function'
+        ? clearIntervalFn
+        : (id) => globalThis.clearInterval(id);
+
+    this.durationMs = Math.max(0, Number(durationMs) || 0);
+    this.remainingMs = this.durationMs;
+    this.targetEndTime = null;
+    this.running = false;
+    this.intervalId = null;
+    this.expired = false;
+  }
+
+  get isRunning() {
+    return this.running;
+  }
+
+  getRemainingMs() {
+    if (!this.running) return Math.max(0, Math.round(this.remainingMs));
+    return Math.max(0, Math.round(this.targetEndTime - this.now()));
+  }
+
+  progress() {
+    if (this.durationMs <= 0) return 0;
+    return Math.min(1, Math.max(0, 1 - this.getRemainingMs() / this.durationMs));
+  }
+
+  setDuration(durationMs, { keepRunning = false } = {}) {
+    this.durationMs = Math.max(0, Number(durationMs) || 0);
+    this.remainingMs = this.durationMs;
+    this.expired = false;
+    if (this.running) {
+      this.targetEndTime = this.now() + this.remainingMs;
+      if (!keepRunning) {
+        this.pause();
+      }
+    }
+    this.emitTick();
+    return this.remainingMs;
+  }
+
+  setRemaining(ms, { autoStart = false } = {}) {
+    const value = Math.max(0, Math.round(Number(ms) || 0));
+    this.remainingMs = value;
+    this.expired = false;
+    if (this.running) {
+      this.targetEndTime = this.now() + value;
+    }
+    if (autoStart && !this.running) this.start();
+    this.emitTick();
+    return value;
+  }
+
+  start() {
+    if (this.running) return;
+    if (this.remainingMs <= 0) return;
+    this.running = true;
+    this.expired = false;
+    this.targetEndTime = this.now() + this.remainingMs;
+    this.clearTicker();
+    this.intervalId = this.setIntervalFn(() => this.tick(), this.intervalMs);
+    this.emitTick();
+  }
+
+  pause() {
+    if (!this.running) return;
+    this.remainingMs = this.getRemainingMs();
+    this.running = false;
+    this.targetEndTime = null;
+    this.clearTicker();
+    this.emitTick();
+  }
+
+  toggle() {
+    if (this.running) this.pause();
+    else this.start();
+    return this.running;
+  }
+
+  addMs(deltaMs) {
+    const next = Math.max(0, this.getRemainingMs() + Number(deltaMs || 0));
+    this.setRemaining(next);
+    return next;
+  }
+
+  /** 从真实时钟同步一次（处理休眠、切后台后的漂移）。 */
+  tick() {
+    if (!this.running) return this.remainingMs;
+    const remaining = this.targetEndTime - this.now();
+    if (remaining <= 0) {
+      this.remainingMs = 0;
+      this.running = false;
+      this.targetEndTime = null;
+      this.clearTicker();
+      if (!this.expired) {
+        this.expired = true;
+        this.onTick?.(0);
+        this.onExpire?.();
+      }
+      return 0;
+    }
+    this.remainingMs = remaining;
+    this.onTick?.(Math.round(remaining));
+    return remaining;
+  }
+
+  forceTick() {
+    return this.tick();
+  }
+
+  syncFromPersisted({ remainingMs, running, targetEndTime } = {}) {
+    this.running = Boolean(running);
+    this.remainingMs = Math.max(0, Number(remainingMs) || 0);
+    this.expired = false;
+    if (this.running) {
+      const target = Number(targetEndTime);
+      this.targetEndTime = Number.isFinite(target) ? target : this.now() + this.remainingMs;
+      this.remainingMs = Math.max(0, this.targetEndTime - this.now());
+      if (this.remainingMs <= 0) {
+        this.running = false;
+        this.targetEndTime = null;
+        this.remainingMs = 0;
+      } else {
+        this.clearTicker();
+        this.intervalId = this.setIntervalFn(() => this.tick(), this.intervalMs);
+      }
+    }
+    this.emitTick();
+  }
+
+  emitTick() {
+    this.onTick?.(this.getRemainingMs());
+  }
+
+  clearTicker() {
+    if (this.intervalId != null) {
+      this.clearIntervalFn(this.intervalId);
+      this.intervalId = null;
+    }
+  }
+
+  destroy() {
+    this.clearTicker();
+    this.running = false;
+    this.targetEndTime = null;
+    this.onTick = null;
+    this.onExpire = null;
+  }
+}
+
+/** 根据当前段时长生成可读的百分比。 */
+function remainingPercent(remainingMs, durationMs) {
+  if (!durationMs || durationMs <= 0) return 0;
+  return Math.min(100, Math.max(0, (remainingMs / durationMs) * 100));
+}
+
+
+/* ==== js/audio.js ==== */
+/**
+ * Web Audio 合成提示音 + 中文语音播报。
+ * 浏览器 API 全部延迟到方法内访问；Node 中 import 不会触碰 window/document。
+ */
+class AudioCue {
+  constructor({ soundEnabled = true, voiceEnabled = true, volume = 0.24 } = {}) {
+    this.soundEnabled = Boolean(soundEnabled);
+    this.voiceEnabled = Boolean(voiceEnabled);
+    this.volume = Math.min(1, Math.max(0, Number(volume) || 0.24));
+    this.context = null;
+    this.unlocked = false;
+  }
+
+  getAudioContext() {
+    if (this.context) return this.context;
+    if (typeof globalThis === 'undefined') return null;
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!Context) return null;
+    try {
+      this.context = new Context();
+    } catch {
+      this.context = null;
+    }
+    return this.context;
+  }
+
+  /** 必须在用户手势中调用一次，恢复 AudioContext。 */
+  unlock() {
+    const context = this.getAudioContext();
+    if (!context) return false;
+    try {
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      this.unlocked = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  setSoundEnabled(value) {
+    this.soundEnabled = Boolean(value);
+  }
+
+  setVoiceEnabled(value) {
+    this.voiceEnabled = Boolean(value);
+  }
+
+  /** 最后 5 秒滴答：短促、干净。 */
+  tick() {
+    if (!this.soundEnabled) return;
+    this.playTone({ frequency: 1050, duration: 0.045, type: 'square', gain: 0.12 });
+  }
+
+  /** 琥珀预警：两声上行提示。 */
+  warning() {
+    if (!this.soundEnabled) return;
+    this.playTone({ frequency: 660, duration: 0.1, type: 'sine', gain: 0.16, delay: 0.02 });
+    this.playTone({ frequency: 880, duration: 0.12, type: 'sine', gain: 0.16, delay: 0.17 });
+  }
+
+  /** 升盲双响钟声：低频正弦 + 泛音，带指数衰减包络。 */
+  levelUpBell() {
+    if (!this.soundEnabled) return;
+    this.strike(196, 0);
+    this.strike(392, 0.02, 0.55);
+    this.strike(196, 0.62);
+    this.strike(392, 0.64, 0.85);
+  }
+
+  /** 休息 / 换码提示：更柔和的三音钟。 */
+  breakBell() {
+    if (!this.soundEnabled) return;
+    this.strike(262, 0);
+    this.strike(330, 0.24);
+    this.strike(392, 0.48, 1.1);
+  }
+
+  strike(frequency, delay, duration = 0.9) {
+    this.playTone({ frequency, duration, type: 'sine', gain: 0.2, delay });
+    this.playTone({ frequency: frequency * 2, duration: duration * 0.7, type: 'sine', gain: 0.06, delay: delay + 0.01 });
+  }
+
+  playTone({ frequency, duration = 0.1, type = 'sine', gain = 0.15, delay = 0 }) {
+    if (!this.soundEnabled) return;
+    const context = this.getAudioContext();
+    if (!context) return;
+    try {
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      const startAt = context.currentTime + delay;
+      const oscillator = context.createOscillator();
+      const amplifier = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      amplifier.gain.setValueAtTime(0.0001, startAt);
+      amplifier.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * this.volume * 4), startAt + 0.012);
+      amplifier.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(amplifier);
+      amplifier.connect(context.destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration + 0.03);
+      oscillator.onended = () => {
+        try {
+          oscillator.disconnect();
+          amplifier.disconnect();
+        } catch {
+          /* 静默降级 */
+        }
+      };
+    } catch {
+      /* 静默降级 */
+    }
+  }
+
+  /** 中文语音播报；未启用、无 API 或失败时静默降级。 */
+  speak(text) {
+    if (!this.voiceEnabled || !text) return false;
+    if (typeof globalThis === 'undefined' || !('speechSynthesis' in globalThis)) return false;
+    const synth = globalThis.speechSynthesis;
+    if (!synth || typeof globalThis.SpeechSynthesisUtterance !== 'function') return false;
+    try {
+      synth.cancel();
+      const utterance = new globalThis.SpeechSynthesisUtterance(String(text));
+      utterance.lang = 'zh-CN';
+      utterance.rate = 0.95;
+      utterance.pitch = 1;
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+      const zhVoice =
+        voices.find((voice) => /zh[-_]CN/i.test(voice.lang)) ||
+        voices.find((voice) => /^zh/i.test(voice.lang)) ||
+        voices.find((voice) => /Chinese|Mandarin|中文|普通话/i.test(voice.name || ''));
+      if (zhVoice) utterance.voice = zhVoice;
+      synth.speak(utterance);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  cancelSpeech() {
+    if (typeof globalThis === 'undefined' || !('speechSynthesis' in globalThis)) return;
+    try {
+      globalThis.speechSynthesis.cancel();
+    } catch {
+      /* 静默降级 */
+    }
+  }
+}
+
+
+/* ==== js/store.js ==== */
+/**
+ * 单一状态仓库 + 订阅 + localStorage 持久化 + 快照式 Undo。
+ * 不依赖 DOM；Node 中可通过 createStore({ persist:false }) 使用。
+ */
+
+
+
+const STORAGE_KEY = 'poker-sng/state';
+const UNDO_LIMIT = 50;
+
+function clone(value) {
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch {
+      /* 回退 JSON */
+    }
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
+function firstDuration() {
+  return (BLIND_LEVELS[0]?.minutes || 12) * 60 * 1000;
+}
+
+function createInitialState(overrides = {}) {
+  return {
+    version: STATE_VERSION,
+    settings: {
+      ...DEFAULT_SETTINGS,
+      prizeSplit: { ...DEFAULT_SETTINGS.prizeSplit },
+    },
+    players: [],
+    friends: [],
+    positions: { btn: null, sb: null, bb: null },
+    timer: {
+      index: 0,
+      remainingMs: firstDuration(),
+      running: false,
+      targetEndTime: null,
+    },
+    finished: false,
+    championId: null,
+    nextPlayerId: 1,
+    nextSeat: 1,
+    log: [],
+    ...overrides,
+  };
+}
+
+function sanitizeSettings(raw) {
+  const merged = {
+    ...DEFAULT_SETTINGS,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+  };
+  const split = merged.prizeSplit || DEFAULT_SETTINGS.prizeSplit;
+  if (!validatePrizeSplit(split).ok) merged.prizeSplit = { ...DEFAULT_SETTINGS.prizeSplit };
+  else merged.prizeSplit = { first: Number(split.first), second: Number(split.second), fund: Number(split.fund) };
+  merged.buyIn = Math.max(1, Number(merged.buyIn) || DEFAULT_SETTINGS.buyIn);
+  merged.startingStack = Math.max(100, Number(merged.startingStack) || DEFAULT_STARTING_STACK);
+  merged.maxPlayers = Math.min(10, Math.max(2, Number(merged.maxPlayers) || 10));
+  merged.minPlayers = Math.min(merged.maxPlayers, Math.max(2, Number(merged.minPlayers) || 2));
+  merged.maxRebuys = Math.min(10, Math.max(0, Math.floor(Number(merged.maxRebuys) || 0)));
+  merged.rebuyUntilLevel = 4;
+  merged.rebuyToFund = Boolean(merged.rebuyToFund);
+  merged.soundEnabled = merged.soundEnabled !== false;
+  merged.voiceEnabled = merged.voiceEnabled !== false;
+  merged.defaultSeats = Math.min(merged.maxPlayers, Math.max(merged.minPlayers, Number(merged.defaultSeats) || 6));
+  merged.tournamentName = String(merged.tournamentName || DEFAULT_SETTINGS.tournamentName).slice(0, 40);
+  return merged;
+}
+
+function sanitizeState(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('状态格式错误');
+  if (Number(raw.version) !== STATE_VERSION) throw new Error('状态版本不匹配');
+  const base = createInitialState();
+  const state = {
+    ...base,
+    settings: sanitizeSettings(raw.settings),
+    friends: Array.isArray(raw.friends)
+      ? [...new Set(raw.friends.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 24)))].slice(0, 60)
+      : [],
+    timer: {
+      ...base.timer,
+      ...(raw.timer && typeof raw.timer === 'object' ? raw.timer : {}),
+    },
+    finished: Boolean(raw.finished),
+    championId: raw.championId != null ? String(raw.championId) : null,
+    positions: { btn: null, sb: null, bb: null, ...(raw.positions || {}) },
+    log: Array.isArray(raw.log) ? raw.log.slice(0, 100) : [],
+    nextPlayerId: Math.max(1, Math.floor(Number(raw.nextPlayerId) || 1)),
+    nextSeat: Math.max(1, Math.floor(Number(raw.nextSeat) || 1)),
+  };
+  const players = Array.isArray(raw.players) ? raw.players : [];
+  state.players = players
+    .filter((player) => player && typeof player === 'object')
+    .slice(0, 10)
+    .map((player, index) => ({
+      id: String(player.id || `p${index + 1}`),
+      name: String(player.name || `玩家 ${index + 1}`).slice(0, 24),
+      seat: Math.max(1, Math.floor(Number(player.seat) || index + 1)),
+      rebuys: Math.max(0, Math.floor(Number(player.rebuys) || 0)),
+      eliminated: Boolean(player.eliminated),
+      place: Number.isInteger(player.place) && player.place >= 1 ? player.place : null,
+    }));
+  state.timer.index = Math.min(
+    Math.max(0, Number.isInteger(state.timer.index) ? state.timer.index : 0),
+    BLIND_LEVELS.length - 1,
+  );
+  state.timer.remainingMs = Math.max(0, Number(state.timer.remainingMs) || 0);
+  state.timer.running = Boolean(state.timer.running);
+  state.timer.targetEndTime =
+    state.timer.targetEndTime == null ? null : Number(state.timer.targetEndTime) || null;
+  state.nextPlayerId = Math.max(
+    state.nextPlayerId,
+    ...state.players.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+  );
+  state.nextSeat = Math.max(
+    state.nextSeat,
+    ...state.players.map((player) => player.seat + 1),
+  );
+  if (!state.players.some((player) => player.id === state.settings.hostId)) {
+    state.settings.hostId = state.players[0]?.id || null;
+  }
+  return state;
+}
+
+function getDefaultStorage() {
+  try {
+    if (typeof globalThis === 'undefined') return null;
+    const storage = globalThis.localStorage;
+    if (!storage) return null;
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
+function snapshotOf(state) {
+  return {
+    settings: clone(state.settings),
+    players: clone(state.players),
+    friends: clone(state.friends),
+    positions: clone(state.positions),
+    finished: state.finished,
+    championId: state.championId,
+    nextPlayerId: state.nextPlayerId,
+    nextSeat: state.nextSeat,
+    log: clone(state.log),
+  };
+}
+
+function createStore({
+  storage = undefined,
+  persist = true,
+  initialState = null,
+  persistThrottleMs = 800,
+  random = Math.random,
+} = {}) {
+  const backing = storage === undefined ? getDefaultStorage() : storage;
+  let state;
+  let loadedFromStorage = false;
+
+  if (initialState) {
+    state = sanitizeState({ ...createInitialState(), ...initialState });
+  } else if (persist && backing) {
+    try {
+      const raw = backing.getItem(STORAGE_KEY);
+      if (raw) {
+        state = sanitizeState(JSON.parse(raw));
+        loadedFromStorage = true;
+      }
+    } catch {
+      state = null;
+    }
+  }
+  if (!state) state = createInitialState();
+
+  const listeners = new Set();
+  const undoStack = [];
+  let persistTimer = null;
+
+  function persistNow() {
+    if (!persist || !backing) return;
+    try {
+      backing.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* 存储已满或被禁用：静默降级 */
+    }
+  }
+
+  function schedulePersist(immediate = false) {
+    if (!persist || !backing) return;
+    if (immediate) {
+      if (persistTimer != null) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      persistNow();
+      return;
+    }
+    if (persistTimer != null) return;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      persistNow();
+    }, persistThrottleMs);
+    if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
+  }
+
+  function emit({ persistMode = 'immediate' } = {}) {
+    if (persistMode) schedulePersist(persistMode === 'immediate');
+    for (const listener of listeners) {
+      try {
+        listener(state);
+      } catch (error) {
+        // 订阅者异常不应破坏状态机
+        if (typeof console !== 'undefined') console.error(error);
+      }
+    }
+  }
+
+  function pushUndo(label) {
+    undoStack.push({ label, snapshot: snapshotOf(state), at: Date.now() });
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+  }
+
+  function log(message, type = 'info') {
+    state.log.unshift({ message, type, at: new Date().toISOString() });
+    state.log = state.log.slice(0, 100);
+  }
+
+  const api = {
+    getState() {
+      return state;
+    },
+    getUndoStack() {
+      return undoStack.map((entry) => ({ ...entry, snapshot: undefined }));
+    },
+    get undoDepth() {
+      return undoStack.length;
+    },
+    loadedFromStorage,
+    subscribe(listener) {
+      if (typeof listener !== 'function') return () => {};
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    flush() {
+      schedulePersist(true);
+    },
+
+    addPlayer(rawName) {
+      if (state.finished) return { ok: false, error: '比赛已封冠，请先重置本局' };
+      if (state.players.length >= state.settings.maxPlayers) {
+        return { ok: false, error: `最多 ${state.settings.maxPlayers} 人` };
+      }
+      const baseName = String(rawName ?? '').trim().slice(0, 24);
+      const fallback = `玩家 ${state.nextPlayerId}`;
+      let name = baseName || fallback;
+      let suffix = 2;
+      while (state.players.some((player) => player.name === name)) {
+        name = `${baseName || fallback} (${suffix})`;
+        suffix += 1;
+      }
+      pushUndo('添加玩家');
+      const seat = state.nextSeat;
+      const player = {
+        id: `p${state.nextPlayerId}`,
+        name,
+        seat,
+        rebuys: 0,
+        eliminated: false,
+        place: null,
+      };
+      state.nextPlayerId += 1;
+      state.nextSeat += 1;
+      state.players.push(player);
+      state.players.sort((a, b) => a.seat - b.seat);
+      if (!state.settings.hostId) state.settings.hostId = player.id;
+      api.addFriend(name);
+      log(`${name} 入座 ${seat} 号位`);
+      emit();
+      return { ok: true, player };
+    },
+
+    addPlayers(names) {
+      if (!Array.isArray(names)) return { ok: false, error: '参数错误' };
+      const added = [];
+      for (const name of names) {
+        const result = api.addPlayer(name);
+        if (!result.ok) return { ok: false, error: result.error, added };
+        added.push(result.player);
+      }
+      return { ok: true, added };
+    },
+
+    setPlayers(names) {
+      const list = (Array.isArray(names) ? names : []).slice(0, state.settings.maxPlayers);
+      if (list.length < 2) return { ok: false, error: '至少需要 2 名玩家' };
+      pushUndo('设置玩家');
+      state.players = list.map((raw, index) => ({
+        id: `p${index + 1}`,
+        name: String(raw || `玩家 ${index + 1}`).trim().slice(0, 24) || `玩家 ${index + 1}`,
+        seat: index + 1,
+        rebuys: 0,
+        eliminated: false,
+        place: null,
+      }));
+      state.nextPlayerId = state.players.length + 1;
+      state.nextSeat = state.players.length + 1;
+      state.positions = { btn: null, sb: null, bb: null };
+      state.finished = false;
+      state.championId = null;
+      state.settings.hostId = state.players[0].id;
+      for (const player of state.players) api.addFriend(player.name);
+      log(`录入 ${state.players.length} 名玩家`);
+      emit();
+      return { ok: true, players: state.players };
+    },
+
+    removePlayer(id) {
+      const player = state.players.find((item) => item.id === id);
+      if (!player) return { ok: false, error: '找不到该玩家' };
+      pushUndo('移除玩家');
+      state.players = state.players.filter((item) => item.id !== id);
+      if (state.settings.hostId === id) state.settings.hostId = state.players[0]?.id || null;
+      for (const key of ['btn', 'sb', 'bb']) {
+        if (state.positions[key] === id) state.positions[key] = null;
+      }
+      state.rebuys = 0;
+      state.finished = false;
+      state.championId = null;
+      log(`移除玩家 ${player.name}`);
+      emit();
+      return { ok: true };
+    },
+
+    randomizeSeats() {
+      if (state.players.length < 2) return { ok: false, error: '至少需要 2 名玩家' };
+      pushUndo('随机排座');
+      const seats = Array.from({ length: state.players.length }, (_, index) => index + 1);
+      for (let i = seats.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(random() * (i + 1));
+        [seats[i], seats[j]] = [seats[j], seats[i]];
+      }
+      state.players.forEach((player, index) => {
+        player.seat = seats[index];
+      });
+      state.players.sort((a, b) => a.seat - b.seat);
+      const draw = api.drawButton({ silent: true });
+      log(`随机排座并抽首手按钮：${draw.positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
+      emit();
+      return { ok: true, draw };
+    },
+
+    drawButton(opts = {}) {
+      if (state.players.length < 2) return { ok: false, error: '至少需要 2 名玩家' };
+      const silent = Boolean(opts && opts.silent);
+      if (!silent) pushUndo('重抽庄位');
+      const ordered = [...state.players].sort((a, b) => a.seat - b.seat);
+      const buttonIndex = Math.floor(random() * ordered.length);
+      const button = ordered[buttonIndex];
+      state.positions.btn = button.id;
+      if (ordered.length === 2) {
+        const other = ordered[1 - buttonIndex];
+        state.positions.sb = button.id;
+        state.positions.bb = other.id;
+      } else {
+        state.positions.sb = ordered[(buttonIndex + 1) % ordered.length].id;
+        state.positions.bb = ordered[(buttonIndex + 2) % ordered.length].id;
+      }
+      const positions = api.positionList();
+      if (!silent) {
+        log(`重抽庄位：${positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
+        emit();
+      }
+      return { ok: true, positions, button: button.id };
+    },
+
+    positionList() {
+      const find = (id) => state.players.find((player) => player.id === id);
+      return [
+        { key: 'btn', label: 'BTN', name: find(state.positions.btn)?.name || '—' },
+        { key: 'sb', label: 'SB', name: find(state.positions.sb)?.name || '—' },
+        { key: 'bb', label: 'BB', name: find(state.positions.bb)?.name || '—' },
+      ];
+    },
+
+    rebuy(id) {
+      const gate = canRebuy(state, id);
+      if (!gate.allowed) return { ok: false, error: gate.reason, gate };
+      const player = state.players.find((item) => item.id === id);
+      pushUndo(`重买 ${player.name}`);
+      player.rebuys += 1;
+      log(`${player.name} 重买第 ${player.rebuys} 次（+${state.settings.buyIn} 元）`, 'rebuy');
+      emit();
+      return { ok: true, player, gate };
+    },
+
+    eliminate(id) {
+      if (state.finished) return { ok: false, error: '比赛已结束' };
+      const player = state.players.find((item) => item.id === id);
+      if (!player) return { ok: false, error: '找不到该玩家' };
+      if (player.eliminated) return { ok: false, error: '该玩家已被淘汰' };
+      const aliveBefore = state.players.filter((item) => !item.eliminated).length;
+      if (aliveBefore <= 1) return { ok: false, error: '只剩 1 人，比赛应已结束' };
+      pushUndo(`淘汰 ${player.name}`);
+      player.eliminated = true;
+      player.place = aliveBefore;
+      state.positions = state.positions;
+      log(`${player.name} 被淘汰，获得第 ${player.place} 名`, 'eliminate');
+      let champion = null;
+      const remaining = state.players.filter((item) => !item.eliminated);
+      if (remaining.length === 1) {
+        champion = remaining[0];
+        champion.place = 1;
+        state.finished = true;
+        state.championId = champion.id;
+        log(`${champion.name} 自动封冠，比赛结束`, 'champion');
+      }
+      emit();
+      return {
+        ok: true,
+        player,
+        place: player.place,
+        remaining: remaining.length,
+        bubble: remaining.length === 3,
+        headsUp: remaining.length === 2,
+        champion: state.finished ? champion : null,
+        finished: state.finished,
+      };
+    },
+
+    undo() {
+      const entry = undoStack.pop();
+      if (!entry) return { ok: false, error: '没有可撤销的操作' };
+      const snapshot = entry.snapshot;
+      state.settings = snapshot.settings;
+      state.players = snapshot.players;
+      state.friends = snapshot.friends;
+      state.positions = snapshot.positions;
+      state.finished = snapshot.finished;
+      state.championId = snapshot.championId;
+      state.nextPlayerId = snapshot.nextPlayerId;
+      state.nextSeat = snapshot.nextSeat;
+      state.log = snapshot.log;
+      log(`撤销：${entry.label}`);
+      emit();
+      return { ok: true, label: entry.label };
+    },
+
+    updateSettings(patch = {}) {
+      const next = {
+        ...state.settings,
+        ...patch,
+        prizeSplit: {
+          ...state.settings.prizeSplit,
+          ...(patch.prizeSplit || {}),
+        },
+      };
+      const splitCheck = validatePrizeSplit(next.prizeSplit);
+      if (!splitCheck.ok) return { ok: false, error: splitCheck.error };
+      const buyIn = Number(next.buyIn);
+      if (!Number.isFinite(buyIn) || buyIn <= 0) return { ok: false, error: '买入金额必须大于 0' };
+      const stack = Number(next.startingStack);
+      if (!Number.isFinite(stack) || stack < 100) return { ok: false, error: '起始筹码至少 100' };
+      const maxRebuys = Math.floor(Number(next.maxRebuys));
+      if (!Number.isFinite(maxRebuys) || maxRebuys < 0 || maxRebuys > 10) {
+        return { ok: false, error: '重买上限应为 0-10 次' };
+      }
+      pushUndo('修改设置');
+      state.settings = sanitizeSettings({
+        ...next,
+        buyIn,
+        startingStack: stack,
+        maxRebuys,
+      });
+      if (!state.players.some((player) => player.id === state.settings.hostId)) {
+        state.settings.hostId = state.players[0]?.id || null;
+      }
+      log('更新比赛设置');
+      emit();
+      return { ok: true, settings: state.settings };
+    },
+
+    addFriend(rawName) {
+      const name = String(rawName || '').trim().slice(0, 24);
+      if (!name) return;
+      if (!state.friends.includes(name)) state.friends.unshift(name);
+      state.friends = state.friends.slice(0, 60);
+      if (persist) schedulePersist(true);
+    },
+
+    removeFriend(name) {
+      state.friends = state.friends.filter((item) => item !== name);
+      emit();
+    },
+
+    setTimerState(patch = {}) {
+      const nextIndex = Number.isInteger(patch.index) ? patch.index : state.timer.index;
+      state.timer.index = Math.min(Math.max(0, nextIndex), BLIND_LEVELS.length - 1);
+      if (patch.remainingMs != null) state.timer.remainingMs = Math.max(0, Number(patch.remainingMs) || 0);
+      if (patch.running != null) state.timer.running = Boolean(patch.running);
+      if (patch.targetEndTime !== undefined) {
+        state.timer.targetEndTime = patch.targetEndTime == null ? null : Number(patch.targetEndTime);
+      }
+      emit({ persistMode: 'throttle' });
+    },
+
+    resetTournament({ keepFriends = true } = {}) {
+      const friends = keepFriends ? state.friends : [];
+      const settings = state.settings;
+      state = createInitialState();
+      state.settings = settings;
+      state.friends = friends;
+      undoStack.length = 0;
+      log('重置本局');
+      emit();
+      return { ok: true };
+    },
+
+    cleanup() {
+      if (persistTimer != null) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      listeners.clear();
+      undoStack.length = 0;
+    },
+  };
+
+  return api;
+}
+
+
+/* ==== js/app.js ==== */
+/**
+ * 应用入口：DOM 控场。把 config / settlement / timer / audio / store 串起来。
+ * 所有用户输入在写入 innerHTML 前都经过 escapeHtml，严防 XSS。
+ */
+
+
+
+
+
+
+/* ------------------------------------------------------------------ */
+/* DOM 快捷访问                                                          */
+/* ------------------------------------------------------------------ */
+const qs = (selector) => document.querySelector(selector);
+
+const el = {
+  tournamentName: qs('#tournamentName'),
+  topMeta: qs('#topMeta'),
+  statusPill: qs('#statusPill'),
+  btnSettings: qs('#btnSettings'),
+  btnSeats: qs('#btnSeats'),
+  btnRules: qs('#btnRules'),
+  btnSettle: qs('#btnSettle'),
+  stageKicker: qs('#stageKicker'),
+  stageTitle: qs('#stageTitle'),
+  levelMeta: qs('#levelMeta'),
+  miniStatus: qs('#miniStatus'),
+  clock: qs('#clock'),
+  timerProgressBar: qs('#timerProgressBar'),
+  sbValue: qs('#sbValue'),
+  bbValue: qs('#bbValue'),
+  blindUnit: qs('#blindUnit'),
+  nextTitle: qs('#nextTitle'),
+  nextDetail: qs('#nextDetail'),
+  btnToggle: qs('#btnToggle'),
+  btnPrev: qs('#btnPrev'),
+  btnNext: qs('#btnNext'),
+  btnMinus: qs('#btnMinus'),
+  btnPlus: qs('#btnPlus'),
+  btnFullscreen: qs('#btnFullscreen'),
+  btnTestSound: qs('#btnTestSound'),
+  rebuyLockNote: qs('#rebuyLockNote'),
+  aliveCount: qs('#aliveCount'),
+  totalChips: qs('#totalChips'),
+  avgBB: qs('#avgBB'),
+  poolValue: qs('#poolValue'),
+  firstPrize: qs('#firstPrize'),
+  secondPrize: qs('#secondPrize'),
+  fundValue: qs('#fundValue'),
+  firstPrizeLabel: qs('#firstPrizeLabel'),
+  secondPrizeLabel: qs('#secondPrizeLabel'),
+  fundPrizeLabel: qs('#fundPrizeLabel'),
+  quickLog: qs('#quickLog'),
+  panelsShell: qs('#panelsShell'),
+  panelBackdrop: qs('#panelBackdrop'),
+  closePanel: qs('#closePanel'),
+  playerCount: qs('#playerCount'),
+  addPlayerForm: qs('#addPlayerForm'),
+  playerName: qs('#playerName'),
+  btnQuickSeats: qs('#btnQuickSeats'),
+  friendChips: qs('#friendChips'),
+  btnShuffle: qs('#btnShuffle'),
+  btnDraw: qs('#btnDraw'),
+  btnUndo: qs('#btnUndo'),
+  btnResetTournament: qs('#btnResetTournament'),
+  positionSummary: qs('#positionSummary'),
+  seatGrid: qs('#seatGrid'),
+  activityLog: qs('#activityLog'),
+  chipLegend: qs('#chipLegend'),
+  rebuyChipHint: qs('#rebuyChipHint'),
+  tableRules: qs('#tableRules'),
+  blindTable: qs('#blindTable'),
+  handGrid: qs('#handGrid'),
+  hostSelect: qs('#hostSelect'),
+  modeATab: qs('#modeATab'),
+  modeBTab: qs('#modeBTab'),
+  modeABody: qs('#modeABody'),
+  modeBBody: qs('#modeBBody'),
+  modeADesc: qs('#modeADesc'),
+  modeBDesc: qs('#modeBDesc'),
+  modeAStatus: qs('#modeAStatus'),
+  btnSettleA: qs('#btnSettleA'),
+  resultA: qs('#resultA'),
+  stackInputs: qs('#stackInputs'),
+  stackCheck: qs('#stackCheck'),
+  btnSettleB: qs('#btnSettleB'),
+  resultB: qs('#resultB'),
+  banner: qs('#banner'),
+  bannerCard: qs('#bannerCard'),
+  bannerClose: qs('#bannerClose'),
+  bannerKicker: qs('#bannerKicker'),
+  bannerTitle: qs('#bannerTitle'),
+  bannerDetail: qs('#bannerDetail'),
+  toast: qs('#toast'),
+  settingsModal: qs('#settingsModal'),
+  settingsForm: qs('#settingsForm'),
+  setName: qs('#setName'),
+  setBuyIn: qs('#setBuyIn'),
+  setStack: qs('#setStack'),
+  setMaxRebuys: qs('#setMaxRebuys'),
+  setDefaultSeats: qs('#setDefaultSeats'),
+  setSplitFirst: qs('#setSplitFirst'),
+  setSplitSecond: qs('#setSplitSecond'),
+  setSplitFund: qs('#setSplitFund'),
+  splitSum: qs('#splitSum'),
+  setRebuyToFund: qs('#setRebuyToFund'),
+  setSound: qs('#setSound'),
+  setVoice: qs('#setVoice'),
+  setAutoAdvance: qs('#setAutoAdvance'),
+  settingsError: qs('#settingsError'),
+  confirmModal: qs('#confirmModal'),
+  confirmTitle: qs('#confirmTitle'),
+  confirmMessage: qs('#confirmMessage'),
+  confirmOk: qs('#confirmOk'),
+};
+
+/* ------------------------------------------------------------------ */
+/* 安全工具                                                              */
+/* ------------------------------------------------------------------ */
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+}
+
+let toastTimer = null;
+function showToast(message, kind = '') {
+  el.toast.textContent = message;
+  el.toast.className = `toast ${kind}`.trim();
+  el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2600);
+}
+
+let bannerTimer = null;
+function showBanner(title, detail, kind = '') {
+  el.bannerKicker.textContent =
+    kind === 'break' ? '休息 / 换码' : kind === 'champion' ? '比赛结束' : kind === 'warning' ? '提醒' : '升盲提醒';
+  el.bannerTitle.textContent = title;
+  el.bannerDetail.textContent = detail;
+  el.bannerCard.className = `banner-card ${kind}`.trim();
+  el.banner.hidden = false;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { el.banner.hidden = true; }, 6000);
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制到剪贴板');
+      return;
+    }
+  } catch {
+    /* 回退到 execCommand */
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand('copy');
+    showToast('已复制到剪贴板');
+  } catch {
+    showToast('复制失败，请手动复制', 'error');
+  }
+  textarea.remove();
+}
+
+function timeHM(iso) {
+  try {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  } catch {
+    return '';
+  }
+}
+
+function isTyping(target) {
+  if (!target) return false;
+  const tag = (target.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+/* ------------------------------------------------------------------ */
+/* 状态与计时                                                            */
+/* ------------------------------------------------------------------ */
+const store = createStore();
+const audio = new AudioCue({
+  soundEnabled: store.getState().settings.soundEnabled,
+  voiceEnabled: store.getState().settings.voiceEnabled,
+});
+
+let timer = null;
+let prevSecond = null;
+let rebuyCutoffWarned = false;
+let wakeLockSentinel = null;
+
+function currentDurationMs(index) {
+  const entry = BLIND_LEVELS[index];
+  return (entry?.minutes || 12) * 60000;
+}
+
+function makeTimer() {
+  if (timer) timer.destroy();
+  const t = store.getState().timer;
+  timer = new CountdownTimer({
+    durationMs: currentDurationMs(t.index),
+    onTick: handleTick,
+    onExpire: handleExpire,
+  });
+  timer.syncFromPersisted({ remainingMs: t.remainingMs, running: t.running, targetEndTime: t.targetEndTime });
+  prevSecond = null;
+  rebuyCutoffWarned = false;
+}
+
+function currentBigBlind(index) {
+  let idx = index;
+  while (idx >= 0) {
+    const entry = BLIND_LEVELS[idx];
+    if (entry && !entry.isBreak && entry.bb != null) return entry.bb;
+    idx -= 1;
+  }
+  return BLIND_LEVELS[0]?.bb || 0;
+}
+
+function handleTick(ms) {
+  const sec = Math.ceil(ms / 1000);
+  el.clock.textContent = formatClock(ms);
+
+  const duration = timer?.durationMs || 1;
+  const ratio = Math.min(1, Math.max(0, ms / duration));
+  el.timerProgressBar.style.width = `${(ratio * 100).toFixed(2)}%`;
+
+  el.clock.classList.remove('warn', 'danger');
+  el.timerProgressBar.classList.remove('warn', 'danger');
+  if (sec > 0 && sec <= 10) {
+    el.clock.classList.add('danger');
+    el.timerProgressBar.classList.add('danger');
+  } else if (sec > 0 && sec <= 60) {
+    el.clock.classList.add('warn');
+    el.timerProgressBar.classList.add('warn');
+  }
+
+  if (prevSecond != null) {
+    if (sec === 60 && prevSecond > 60) audio.warning();
+    if (sec <= 5 && sec > 0 && sec < prevSecond) audio.tick();
+  }
+  prevSecond = sec;
+
+  const state = store.getState();
+  const entry = BLIND_LEVELS[state.timer.index];
+  if (entry && !entry.isBreak && entry.level === 4 && sec <= 300 && sec > 0 && !rebuyCutoffWarned) {
+    rebuyCutoffWarned = true;
+    audio.warning();
+    audio.speak('重买即将截止，仅剩五分钟');
+    showToast('⚠ 重买即将截止：L4 结束后进入休息 1，重买锁死');
+  }
+}
+
+function handleExpire() {
+  releaseWakeLock();
+  const state = store.getState();
+  const index = state.timer.index;
+  const auto = state.settings.autoAdvance !== false;
+
+  if (index >= BLIND_LEVELS.length - 1) {
+    store.setTimerState({ running: false, remainingMs: 0, targetEndTime: null });
+    showBanner('比赛结束', '已到最后一级 L15 · 30,000 / 60,000，本赛程计时完成', 'champion');
+    audio.speak('已到最后一级，赛程计时完成');
+    renderAll();
+    return;
+  }
+  goToStage(index + 1, { start: auto, announce: true });
+}
+
+function goToStage(index, { start = false, announce = false } = {}) {
+  const entry = BLIND_LEVELS[index];
+  if (!entry) return;
+  const duration = entry.minutes * 60000;
+  timer.setDuration(duration, { keepRunning: false });
+  prevSecond = null;
+  rebuyCutoffWarned = false;
+  store.setTimerState({ index, remainingMs: duration, running: false, targetEndTime: null });
+  renderStage();
+  renderBoards();
+  if (start) startTimer();
+  if (announce) announceStage(index);
+}
+
+function breakDetail(entry) {
+  return entry && entry.afterLevel === 4
+    ? '换码（回收 100 换 500）· 重买截止'
+    : '换码（回收 500 换 1000）';
+}
+
+function announceStage(index) {
+  const entry = BLIND_LEVELS[index];
+  if (!entry) return;
+  if (entry.isBreak) {
+    audio.breakBell();
+    audio.speak(`进入${entry.breakName}，请换码`);
+    showBanner(entry.breakName, `${entry.minutes} 分钟 · ${breakDetail(entry)}`, 'break');
+  } else {
+    audio.levelUpBell();
+    audio.speak(`升盲：第 ${entry.level} 级，小盲 ${entry.sb}，大盲 ${entry.bb}`);
+    showBanner(`第 ${entry.level} 级`, `小盲 ${entry.sb.toLocaleString()} · 大盲 ${entry.bb.toLocaleString()} · ${entry.minutes} 分钟`);
+  }
+}
+
+function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && typeof navigator.wakeLock.request === 'function') {
+      navigator.wakeLock.request('screen').then((sentinel) => {
+        wakeLockSentinel = sentinel;
+        sentinel?.addEventListener?.('release', () => { wakeLockSentinel = null; });
+      }).catch(() => {});
+    }
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function releaseWakeLock() {
+  try { wakeLockSentinel?.release?.(); } catch { /* 忽略 */ }
+  wakeLockSentinel = null;
+}
+
+function startTimer() {
+  if (!timer) return;
+  if (timer.getRemainingMs() <= 0) {
+    const idx = store.getState().timer.index;
+    timer.setDuration(currentDurationMs(idx), { keepRunning: false });
+    store.setTimerState({ remainingMs: timer.getRemainingMs(), running: false, targetEndTime: null });
+  }
+  audio.unlock();
+  timer.start();
+  requestWakeLock();
+  store.setTimerState({ running: true, remainingMs: timer.getRemainingMs(), targetEndTime: timer.targetEndTime });
+}
+
+function pauseTimer() {
+  if (!timer) return;
+  timer.pause();
+  releaseWakeLock();
+  store.setTimerState({ running: false, remainingMs: timer.getRemainingMs(), targetEndTime: null });
+}
+
+function toggleTimer() {
+  if (!timer) return;
+  if (timer.isRunning) pauseTimer();
+  else startTimer();
+}
+
+function persistTimerNow() {
+  if (!timer) return;
+  store.setTimerState({ running: timer.isRunning, remainingMs: timer.getRemainingMs(), targetEndTime: timer.targetEndTime });
+  store.flush();
+}
+
+/* ------------------------------------------------------------------ */
+/* 渲染                                                                  */
+/* ------------------------------------------------------------------ */
+function renderTopBar() {
+  const state = store.getState();
+  el.tournamentName.textContent = state.settings.tournamentName;
+  const headcount = state.players.length > 0 ? state.players.length : state.settings.defaultSeats;
+  el.topMeta.textContent = `${headcount} 人 · 买入 ${state.settings.buyIn} · 起始 ${state.settings.startingStack.toLocaleString()}`;
+  renderStatus();
+}
+
+function renderStatus() {
+  const state = store.getState();
+  const running = Boolean(timer && timer.isRunning);
+  if (state.finished) {
+    el.statusPill.textContent = '已结束';
+    el.statusPill.className = 'status-pill done';
+  } else if (running) {
+    el.statusPill.textContent = '进行中';
+    el.statusPill.className = 'status-pill running';
+  } else if (state.players.length >= 2) {
+    el.statusPill.textContent = '待开始';
+    el.statusPill.className = 'status-pill paused';
+  } else {
+    el.statusPill.textContent = '待开始';
+    el.statusPill.className = 'status-pill';
+  }
+  el.miniStatus.textContent = running ? '计时进行中' : '按 Space 开始';
+}
+
+function updateToggleButton() {
+  const running = Boolean(timer && timer.isRunning);
+  el.btnToggle.innerHTML = running
+    ? '<span class="key">Space</span> 暂停'
+    : '<span class="key">Space</span> 开始';
+}
+
+function renderStage() {
+  const state = store.getState();
+  const entry = BLIND_LEVELS[state.timer.index];
+  const desc = describeStructureEntry(entry);
+
+  el.stageKicker.textContent = entry?.isBreak ? '休息段' : '当前级别';
+  el.stageTitle.textContent = desc.title;
+  el.levelMeta.textContent = entry
+    ? entry.isBreak
+      ? `${entry.minutes} 分钟 · ${breakDetail(entry)}`
+      : `${entry.minutes} 分钟 · 无前注`
+    : '';
+
+  if (entry && !entry.isBreak) {
+    el.sbValue.textContent = entry.sb.toLocaleString();
+    el.bbValue.textContent = entry.bb.toLocaleString();
+    el.blindUnit.textContent = '单位：筹码 · 全程无前注';
+  } else {
+    el.sbValue.textContent = '—';
+    el.bbValue.textContent = '—';
+    el.blindUnit.textContent = '休息段';
+  }
+
+  const next = BLIND_LEVELS[state.timer.index + 1];
+  if (next) {
+    const nd = describeStructureEntry(next);
+    el.nextTitle.textContent = next.isBreak ? nd.title : `${nd.title} · ${formatBlinds(next.sb, next.bb)}`;
+    el.nextDetail.textContent = `${next.minutes} 分钟${next.isBreak ? ` · ${breakDetail(next)}` : ''}`;
+  } else {
+    el.nextTitle.textContent = '已到最后一级';
+    el.nextDetail.textContent = '';
+  }
+
+  renderRebuyNote();
+  renderBlindTable();
+}
+
+function renderRebuyNote() {
+  const state = store.getState();
+  const index = state.timer.index;
+  const entry = BLIND_LEVELS[index];
+  if (state.finished) {
+    el.rebuyLockNote.textContent = '比赛已结束';
+    el.rebuyLockNote.className = 'rebuy-note closed';
+  } else if (!entry || entry.isBreak || entry.level > 4) {
+    el.rebuyLockNote.textContent = index >= 4 ? '重买已截止：休息 1 开始后锁死' : '重买已截止';
+    el.rebuyLockNote.className = 'rebuy-note closed';
+  } else {
+    const remain = 4 - entry.level;
+    el.rebuyLockNote.textContent = `重买窗口：L1-L4（还剩 ${remain} 级）· 每人最多 ${state.settings.maxRebuys} 次`;
+    el.rebuyLockNote.className = 'rebuy-note';
+  }
+}
+
+function formatSplitPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0%';
+  return `${Math.round(num * 100) / 100}%`;
+}
+
+function renderPrizeCopy() {
+  const settings = store.getState().settings;
+  const split = settings.prizeSplit;
+  const firstPct = formatSplitPercent(split.first);
+  const secondPct = formatSplitPercent(split.second);
+  const fundPct = formatSplitPercent(split.fund);
+  const restPct = formatSplitPercent(Math.max(0, 100 - (Number(split.fund) || 0)));
+  const rebuyToFund = Boolean(settings.rebuyToFund);
+
+  el.firstPrizeLabel.textContent = `冠军 ${firstPct}`;
+  el.secondPrizeLabel.textContent = `亚军 ${secondPct}`;
+  el.fundPrizeLabel.textContent = rebuyToFund ? `聚餐基金 ${fundPct}+重买` : `聚餐基金 ${fundPct}`;
+
+  el.modeADesc.innerHTML = rebuyToFund
+    ? `免数筹码：初始买入按 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 拆分，重买款 100% 进聚餐基金，自动计算每人净盈亏并给出统一向局主收付的指引。`
+    : `免数筹码：按总买入的 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。`;
+  el.modeBDesc.innerHTML = rebuyToFund
+    ? `提前收摊：填写场上玩家各自剩余筹码，初始买入先锁定 <strong>${fundPct} 聚餐基金</strong>，重买款 100% 进聚餐基金，初始买入剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`
+    : `提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>${fundPct} 聚餐基金</strong>，剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`;
+}
+
+function renderBoards() {
+  const state = store.getState();
+  renderPrizeCopy();
+  const alive = state.players.filter((p) => !p.eliminated);
+  const totalRebuys = state.players.reduce((sum, p) => sum + (p.rebuys || 0), 0);
+  const aliveCount = alive.length;
+  const totalChips = (state.players.length + totalRebuys) * state.settings.startingStack;
+
+  el.aliveCount.textContent = String(aliveCount);
+  el.totalChips.textContent = totalChips.toLocaleString();
+
+  const bb = currentBigBlind(state.timer.index);
+  el.avgBB.textContent = aliveCount > 0 && bb > 0 ? String(Math.floor(totalChips / aliveCount / bb)) : '0';
+
+  let pool = 0;
+  let first = 0;
+  let second = 0;
+  let fund = 0;
+  if (state.players.length >= 2) {
+    try {
+      const fin = computeFinancials({
+        players: state.players,
+        buyIn: state.settings.buyIn,
+        prizeSplit: state.settings.prizeSplit,
+        rebuyToFund: state.settings.rebuyToFund,
+      });
+      pool = fin.totalPoolCents;
+      first = fin.championCents;
+      second = fin.secondCents;
+      fund = fin.fundCents;
+    } catch {
+      /* 保持 0 */
+    }
+  }
+  el.poolValue.textContent = formatMoney(pool);
+  el.firstPrize.textContent = formatMoney(first);
+  el.secondPrize.textContent = formatMoney(second);
+  el.fundValue.textContent = formatMoney(fund);
+}
+
+function renderSeats() {
+  const state = store.getState();
+  const players = [...state.players].sort((a, b) => a.seat - b.seat);
+  el.playerCount.textContent = `${players.length} / ${state.settings.maxPlayers} 人`;
+
+  if (players.length === 0) {
+    el.seatGrid.innerHTML = '<div class="empty-state">还没有玩家。输入名字回车入座，或点「一键补足座位」按默认人数补足。</div>';
+  } else {
+    el.seatGrid.innerHTML = players.map((p) => {
+      const tags = [];
+      if (state.positions.btn === p.id) tags.push('<span class="pos-tag btn">BTN</span>');
+      if (state.positions.sb === p.id) tags.push('<span class="pos-tag sb">SB</span>');
+      if (state.positions.bb === p.id) tags.push('<span class="pos-tag bb">BB</span>');
+
+      const gate = canRebuy(state, p.id);
+      const rebuyBtn = gate.allowed
+        ? `<button class="btn small" type="button" data-action="rebuy" data-id="${escapeHtml(p.id)}">重买</button>`
+        : '';
+      const elimBtn = !p.eliminated && !state.finished
+        ? `<button class="btn small" type="button" data-action="eliminate" data-id="${escapeHtml(p.id)}">淘汰</button>`
+        : '';
+      const removeBtn = `<button class="btn small danger-outline" type="button" data-action="remove" data-id="${escapeHtml(p.id)}">移除</button>`;
+
+      const cls = p.eliminated ? 'eliminated' : p.id === state.championId ? 'champion' : '';
+      const statusText = p.eliminated ? `第 ${p.place ?? '-'} 名` : state.finished ? '存活' : '在局';
+
+      return `<div class="seat-card ${cls}">
+        <div class="seat-top">
+          <span class="seat-index">#${p.seat}</span>
+          <span class="seat-name">${escapeHtml(p.name)}</span>
+          <span class="seat-pos">${tags.join('')}</span>
+        </div>
+        <div class="seat-stats">
+          <span>买入 <strong>${1 + (p.rebuys || 0)}</strong> 手</span>
+          <span>重买 <strong>${p.rebuys || 0}</strong> 次</span>
+          <span>${statusText}</span>
+        </div>
+        <div class="seat-actions">${rebuyBtn}${elimBtn}${removeBtn}</div>
+      </div>`;
+    }).join('');
+  }
+
+  renderFriends();
+  renderPositions();
+  renderActivity();
+  renderHostSelect();
+  renderQuickLog();
+}
+
+function renderFriends() {
+  const state = store.getState();
+  el.friendChips.innerHTML = state.friends.length
+    ? state.friends.map((f) => `<button class="friend-chip" type="button" data-friend="${escapeHtml(f)}">${escapeHtml(f)}</button>`).join('')
+    : '';
+}
+
+function renderPositions() {
+  const positions = store.positionList();
+  el.positionSummary.innerHTML = positions
+    .map((p) => `<span class="pos ${p.key}">${p.label} ${escapeHtml(p.name)}</span>`)
+    .join('');
+}
+
+function renderActivity() {
+  const state = store.getState();
+  if (!state.log.length) {
+    el.activityLog.innerHTML = '<li>暂无操作记录</li>';
+    return;
+  }
+  el.activityLog.innerHTML = state.log.slice(0, 20)
+    .map((e) => `<li><strong>${timeHM(e.at)}</strong> ${escapeHtml(e.message)}</li>`)
+    .join('');
+}
+
+function renderQuickLog() {
+  const state = store.getState();
+  el.quickLog.textContent = state.log[0]?.message || '准备开赛：录入玩家、随机排座并抽取首手 BTN / SB / BB。';
+}
+
+function renderHostSelect() {
+  const state = store.getState();
+  const current = state.settings.hostId;
+  el.hostSelect.innerHTML = '<option value="">— 请选择局主 —</option>' + state.players
+    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === current ? 'selected' : ''}>${escapeHtml(p.name)}</option>`)
+    .join('');
+}
+
+function renderRules() {
+  const startTotal = chipValueTotal(STARTING_CHIPS);
+  const startCount = chipCountTotal(STARTING_CHIPS);
+  el.chipLegend.innerHTML = STARTING_CHIPS.map((c) => `
+    <div class="chip-item">
+      <span class="chip-disc" style="background:${c.color};color:${c.ink}">${c.value.toLocaleString()}</span>
+      <span class="chip-meta"><strong>${c.value.toLocaleString()} × ${c.count}</strong><span>${escapeHtml(c.label)}</span></span>
+    </div>`).join('') +
+    `<p class="muted">起始发码共 ${startCount} 片，合计 ${startTotal.toLocaleString()} 筹码。</p>`;
+  el.rebuyChipHint.textContent = '重买发码：5,000 × 3 + 1,000 × 5 = 20,000';
+  el.tableRules.innerHTML = TABLE_RULES.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+  el.handGrid.innerHTML = HAND_RANKINGS.map((hand, i) => `
+    <div class="hand-card">
+      ${handCardSvg(hand)}
+      <div class="hand-meta"><span class="hand-rank">${i + 1}. ${escapeHtml(hand.name)}</span><span class="hand-order">${10 - i}/10</span></div>
+      <p class="hand-desc">${escapeHtml(hand.desc)}</p>
+    </div>`).join('');
+}
+
+function handCardSvg(hand) {
+  const suitColors = { '♠': '#1c1c1c', '♣': '#1c1c1c', '♥': '#c0392b', '♦': '#c0392b' };
+  let cards = '';
+  hand.ranks.forEach((rank, i) => {
+    const suit = hand.suits[i];
+    const color = suitColors[suit] || '#1c1c1c';
+    const x = i * 58 + 6;
+    const rankSize = rank === '10' ? 15 : 20;
+    cards += `
+      <g>
+        <rect x="${x}" y="10" width="50" height="80" rx="6" fill="#f7f4ea" stroke="#cfc8b6" stroke-width="1"/>
+        <text x="${x + 7}" y="${10 + rankSize}" font-size="${rankSize}" font-weight="700" fill="${color}" font-family="Georgia, serif">${rank}</text>
+        <text x="${x + 7}" y="${10 + rankSize + 20}" font-size="18" fill="${color}" font-family="Georgia, serif">${suit}</text>
+      </g>`;
+  });
+  return `<svg viewBox="0 0 300 100" role="img" aria-label="${escapeHtml(hand.name)}">${cards}</svg>`;
+}
+
+function renderBlindTable() {
+  const state = store.getState();
+  const tbody = el.blindTable.querySelector('tbody');
+  tbody.innerHTML = BLIND_LEVELS.map((entry, i) => {
+    const current = i === state.timer.index;
+    if (entry.isBreak) {
+      const note = breakDetail(entry);
+      return `<tr class="break-row${current ? ' current' : ''}"><td>—</td><td>${entry.minutes} 分钟</td><td colspan="2">${escapeHtml(entry.breakName)}</td><td>${note}</td></tr>`;
+    }
+    const note = entry.level === 4 ? '剩 5 分钟重买截止预警' : '';
+    return `<tr class="${current ? 'current' : ''}"><td>L${entry.level}</td><td>${entry.minutes} 分钟</td><td>${entry.sb.toLocaleString()}</td><td>${entry.bb.toLocaleString()}</td><td>${note}</td></tr>`;
+  }).join('');
+}
+
+function renderAll() {
+  renderTopBar();
+  renderStage();
+  renderBoards();
+  renderSeats();
+  updateToggleButton();
+}
+
+function hasEditableFocus(container) {
+  const active = document.activeElement;
+  if (!active || !container) return false;
+  return container.contains(active) && isTyping(active);
+}
+
+function isSettlePanelOpen() {
+  const panel = document.querySelector('#panelsShell .panel[data-panel="settle"]');
+  if (!panel || !panel.classList.contains('is-active')) return false;
+  return el.panelsShell.classList.contains('open') || document.body.dataset.tab === 'settle';
+}
+
+function syncUiFromStore() {
+  const preserveStackInput = hasEditableFocus(el.stackInputs);
+  const preserveSettingsInput = hasEditableFocus(el.settingsModal);
+  renderTopBar();
+  renderStage();
+  renderBoards();
+  if (!preserveSettingsInput) renderSeats();
+  updateToggleButton();
+  if (isSettlePanelOpen()) {
+    renderSettlePanel({ preserveStackInputs: preserveStackInput || preserveSettingsInput });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 结算                                                                  */
+/* ------------------------------------------------------------------ */
+function setSettleMode(mode) {
+  el.modeATab.classList.toggle('is-active', mode === 'A');
+  el.modeBTab.classList.toggle('is-active', mode === 'B');
+  el.modeABody.hidden = mode !== 'A';
+  el.modeBBody.hidden = mode !== 'B';
+  if (mode === 'B') renderStackInputs();
+}
+
+function renderSettlePanel({ preserveStackInputs = false } = {}) {
+  renderHostSelect();
+  if (!el.modeBBody.hidden && !preserveStackInputs) renderStackInputs();
+}
+
+function renderStackInputs() {
+  const state = store.getState();
+  const alive = state.players.filter((p) => !p.eliminated);
+  if (alive.length < 2) {
+    el.stackInputs.innerHTML = '<p class="muted">场上至少需要 2 名存活玩家才能提前收摊。</p>';
+    el.stackCheck.textContent = '';
+    el.stackCheck.className = 'stack-check';
+    return;
+  }
+  el.stackInputs.innerHTML = alive.map((p) => `
+    <label class="stack-row">
+      <span>${escapeHtml(p.name)}</span>
+      <input type="number" min="0" step="100" inputmode="numeric" data-stack-id="${escapeHtml(p.id)}" value="${state.settings.startingStack}" />
+    </label>`).join('');
+  updateStackCheck();
+}
+
+function expectedFieldChips(state) {
+  const totalRebuys = state.players.reduce((sum, p) => sum + (p.rebuys || 0), 0);
+  return (state.players.length + totalRebuys) * state.settings.startingStack;
+}
+
+function updateStackCheck() {
+  const state = store.getState();
+  const alive = state.players.filter((p) => !p.eliminated);
+  if (alive.length < 2) return;
+  const expected = expectedFieldChips(state);
+  let sum = 0;
+  el.stackInputs.querySelectorAll('input[data-stack-id]').forEach((inp) => { sum += Number(inp.value) || 0; });
+  const diff = sum - expected;
+  if (diff === 0) {
+    el.stackCheck.textContent = `筹码守恒校验通过：填写合计 ${sum.toLocaleString()} / 场上总筹码 ${expected.toLocaleString()}`;
+    el.stackCheck.className = 'stack-check ok';
+  } else {
+    el.stackCheck.textContent = `筹码不守恒：填写合计 ${sum.toLocaleString()}，场上总筹码应为 ${expected.toLocaleString()}，差额 ${diff > 0 ? '+' : ''}${diff.toLocaleString()}`;
+    el.stackCheck.className = 'stack-check bad';
+  }
+}
+
+function collectStacks() {
+  const state = store.getState();
+  const alive = state.players.filter((p) => !p.eliminated);
+  const chips = [];
+  el.stackInputs.querySelectorAll('input[data-stack-id]').forEach((inp) => {
+    const id = inp.dataset.stackId;
+    const player = alive.find((p) => p.id === id);
+    if (player) chips.push({ id, name: player.name, stack: Number(inp.value) || 0 });
+  });
+  return chips;
+}
+
+function buildResultHtml(result) {
+  const rows = result.players.map((p, i) => {
+    const netClass = p.netCents > 0 ? 'pos' : p.netCents < 0 ? 'neg' : 'zero';
+    const detail = result.mode === 'A' ? `第 ${p.place} 名` : p.onField ? `筹码 ${p.stack}` : '已淘汰';
+    return `<tr><td>${i + 1}</td><td class="name">${escapeHtml(p.name)}</td><td>${1 + (p.rebuys || 0)} 手</td><td>${formatMoney(p.paidCents)}</td><td>${detail}</td><td>${formatMoney(p.prizeCents)}</td><td class="${netClass}">${formatSignedMoney(p.netCents)}</td></tr>`;
+  }).join('');
+
+  const collect = result.transfers.collect.map((c) => `${escapeHtml(c.name)} → 局主 ${formatMoney(c.amountCents)} 元`);
+  const pay = result.transfers.pay.map((c) => `局主 → ${escapeHtml(c.name)} ${formatMoney(c.amountCents)} 元`);
+  const transferLines = [...collect, ...pay];
+  const transferHtml = transferLines.length ? transferLines.join('<br>') : '无需额外收付，奖金与买入已在局主处结清。';
+  const report = buildReportText(result, { tournamentName: store.getState().settings.tournamentName });
+  const heading = result.mode === 'A'
+    ? '模式 A · 打完冠亚军'
+    : `模式 B · ${result.method === 'icm' ? 'ICM 公平估值' : '筹码占比 Chip Chop'}`;
+
+  return `
+    <div class="result-card">
+      <div class="result-head"><h3>${heading}</h3><span>总池 ${formatMoney(result.totalPoolCents)} 元</span></div>
+      <div class="summary-pills">
+        <span class="pill first"><strong>冠军</strong> ${formatMoney(result.championCents)} 元</span>
+        <span class="pill"><strong>亚军</strong> ${formatMoney(result.secondCents)} 元</span>
+        <span class="pill fund"><strong>聚餐基金</strong> ${formatMoney(result.fundCents)} 元</span>
+      </div>
+      <div class="result-table-wrap"><table class="result-table">
+        <thead><tr><th>#</th><th>玩家</th><th>买入</th><th>实付</th><th>${result.mode === 'A' ? '名次' : '筹码/状态'}</th><th>奖金</th><th>净盈亏</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="transfer-box"><strong>收付指引（统一经局主 ${escapeHtml(result.transfers.host.name)}）：</strong><br>${transferHtml}<br><span class="fund-line">局主留存聚餐基金：${formatMoney(result.transfers.host.retainedFundCents)} 元</span></div>
+      <pre class="report-preview">${escapeHtml(report)}</pre>
+      <div class="result-actions"><button class="btn primary" type="button" data-copy-report>📋 一键复制微信账单</button></div>
+    </div>`;
+}
+
+function bindCopy(container, result) {
+  const btn = container.querySelector('[data-copy-report]');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const report = buildReportText(result, { tournamentName: store.getState().settings.tournamentName });
+    copyText(report);
+  });
+}
+
+function runSettleA() {
+  const state = store.getState();
+  try {
+    const players = state.players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys, place: p.place }));
+    const result = settleModeA({
+      players,
+      buyIn: state.settings.buyIn,
+      prizeSplit: state.settings.prizeSplit,
+      rebuyToFund: state.settings.rebuyToFund,
+      hostId: state.settings.hostId,
+    });
+    el.modeAStatus.textContent = `结算完成：冠军 ${formatMoney(result.championCents)} 元 · 亚军 ${formatMoney(result.secondCents)} 元 · 聚餐基金 ${formatMoney(result.fundCents)} 元`;
+    el.modeAStatus.className = 'status-line ok';
+    el.resultA.innerHTML = buildResultHtml(result);
+    bindCopy(el.resultA, result);
+  } catch (e) {
+    el.modeAStatus.textContent = e.message;
+    el.modeAStatus.className = 'status-line bad';
+    el.resultA.innerHTML = '';
+  }
+}
+
+function runSettleB() {
+  const state = store.getState();
+  const method = document.querySelector('input[name="settleMethod"]:checked')?.value || 'chip';
+  const chips = collectStacks();
+  try {
+    const players = state.players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys }));
+    const result = settleModeB({
+      players,
+      buyIn: state.settings.buyIn,
+      prizeSplit: state.settings.prizeSplit,
+      rebuyToFund: state.settings.rebuyToFund,
+      hostId: state.settings.hostId,
+      chips,
+      startingStack: state.settings.startingStack,
+      method,
+    });
+    el.resultB.innerHTML = buildResultHtml(result);
+    bindCopy(el.resultB, result);
+  } catch (e) {
+    el.resultB.innerHTML = `<p class="result-error">${escapeHtml(e.message)}</p>`;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 设置                                                                  */
+/* ------------------------------------------------------------------ */
+function updateSplitSum() {
+  const total = Number(el.setSplitFirst.value || 0) + Number(el.setSplitSecond.value || 0) + Number(el.setSplitFund.value || 0);
+  const rounded = Math.round(total * 100) / 100;
+  el.splitSum.textContent = `合计 ${rounded}%`;
+  el.splitSum.className = Math.abs(rounded - 100) < 1e-9 ? 'split-sum' : 'split-sum bad';
+}
+
+function openSettings() {
+  const s = store.getState().settings;
+  el.setName.value = s.tournamentName;
+  el.setBuyIn.value = s.buyIn;
+  el.setStack.value = s.startingStack;
+  el.setMaxRebuys.value = s.maxRebuys;
+  el.setDefaultSeats.value = s.defaultSeats;
+  el.setSplitFirst.value = s.prizeSplit.first;
+  el.setSplitSecond.value = s.prizeSplit.second;
+  el.setSplitFund.value = s.prizeSplit.fund;
+  el.setRebuyToFund.checked = s.rebuyToFund;
+  el.setSound.checked = s.soundEnabled;
+  el.setVoice.checked = s.voiceEnabled;
+  el.setAutoAdvance.checked = s.autoAdvance;
+  el.settingsError.textContent = '';
+  updateSplitSum();
+  el.settingsModal.hidden = false;
+}
+
+function saveSettings(e) {
+  e.preventDefault();
+  const patch = {
+    tournamentName: el.setName.value.trim(),
+    buyIn: Number(el.setBuyIn.value),
+    startingStack: Number(el.setStack.value),
+    maxRebuys: Number(el.setMaxRebuys.value),
+    defaultSeats: Number(el.setDefaultSeats.value),
+    prizeSplit: {
+      first: Number(el.setSplitFirst.value),
+      second: Number(el.setSplitSecond.value),
+      fund: Number(el.setSplitFund.value),
+    },
+    rebuyToFund: el.setRebuyToFund.checked,
+    soundEnabled: el.setSound.checked,
+    voiceEnabled: el.setVoice.checked,
+    autoAdvance: el.setAutoAdvance.checked,
+  };
+  const res = store.updateSettings(patch);
+  if (!res.ok) {
+    el.settingsError.textContent = res.error;
+    return;
+  }
+  audio.setSoundEnabled(res.settings.soundEnabled);
+  audio.setVoiceEnabled(res.settings.voiceEnabled);
+  el.settingsModal.hidden = true;
+  showToast('设置已保存');
+  renderAll();
+}
+
+/* ------------------------------------------------------------------ */
+/* 面板 / 确认框                                                          */
+/* ------------------------------------------------------------------ */
+let confirmAction = null;
+
+function askConfirm(title, message, onOk) {
+  el.confirmTitle.textContent = title;
+  el.confirmMessage.textContent = message;
+  confirmAction = onOk;
+  el.confirmModal.hidden = false;
+}
+
+function openPanel(name) {
+  el.panelsShell.classList.add('open');
+  el.panelsShell.setAttribute('aria-hidden', 'false');
+  document.querySelectorAll('#panelsShell .panel').forEach((panel) => {
+    panel.classList.toggle('is-active', panel.dataset.panel === name);
+  });
+  if (name === 'settle') renderSettlePanel();
+  if (name === 'seats') renderSeats();
+  if (name === 'rules') renderRules();
+}
+
+function closePanel() {
+  el.panelsShell.classList.remove('open');
+  el.panelsShell.setAttribute('aria-hidden', 'true');
+}
+
+function activateTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === tab));
+  document.body.dataset.tab = tab;
+  document.querySelectorAll('#panelsShell .panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === tab));
+  if (tab === 'settle') renderSettlePanel();
+  if (tab === 'seats') renderSeats();
+  if (tab === 'rules') renderRules();
+}
+
+/* ------------------------------------------------------------------ */
+/* 事件绑定                                                              */
+/* ------------------------------------------------------------------ */
+function bindEvents() {
+  el.btnToggle.addEventListener('click', toggleTimer);
+  el.btnPrev.addEventListener('click', () => {
+    const index = store.getState().timer.index;
+    if (index > 0) goToStage(index - 1);
+  });
+  el.btnNext.addEventListener('click', () => {
+    const index = store.getState().timer.index;
+    if (index < BLIND_LEVELS.length - 1) goToStage(index + 1, { announce: true });
+  });
+  el.btnMinus.addEventListener('click', () => { timer.addMs(-60000); persistTimerNow(); });
+  el.btnPlus.addEventListener('click', () => { timer.addMs(60000); persistTimerNow(); });
+
+  el.btnFullscreen.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else {
+      document.documentElement.requestFullscreen?.();
+    }
+  });
+
+  el.btnTestSound.addEventListener('click', () => {
+    audio.unlock();
+    audio.warning();
+    setTimeout(() => audio.tick(), 320);
+    setTimeout(() => audio.levelUpBell(), 650);
+    audio.speak('测试语音播报：升盲提醒');
+    showToast('已播放试听音效与语音');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !isTyping(e.target)) {
+      e.preventDefault();
+      toggleTimer();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) persistTimerNow();
+  });
+  window.addEventListener('beforeunload', persistTimerNow);
+
+  // 面板
+  el.btnSeats.addEventListener('click', () => openPanel('seats'));
+  el.btnRules.addEventListener('click', () => openPanel('rules'));
+  el.btnSettle.addEventListener('click', () => openPanel('settle'));
+  el.closePanel.addEventListener('click', closePanel);
+  el.panelBackdrop.addEventListener('click', closePanel);
+
+  // 移动端 Tab
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+  });
+
+  // 座位
+  el.addPlayerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = el.playerName.value.trim();
+    el.playerName.value = '';
+    if (!name) { showToast('请输入玩家名'); return; }
+    const res = store.addPlayer(name);
+    if (!res.ok) showToast(res.error, 'error');
+  });
+
+  el.btnQuickSeats.addEventListener('click', () => {
+    const state = store.getState();
+    const need = state.settings.defaultSeats - state.players.length;
+    if (need <= 0) { showToast('座位已满或已达到默认人数'); return; }
+    for (let i = 0; i < need; i += 1) store.addPlayer('');
+    showToast(`已补足至 ${store.getState().players.length} 人`);
+  });
+
+  el.btnShuffle.addEventListener('click', () => {
+    const res = store.randomizeSeats();
+    if (!res.ok) showToast(res.error, 'error');
+  });
+  el.btnDraw.addEventListener('click', () => {
+    const res = store.drawButton();
+    if (!res.ok) showToast(res.error, 'error');
+  });
+  el.btnUndo.addEventListener('click', () => {
+    const res = store.undo();
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    renderAll();
+    showToast(`已撤销：${res.label}`);
+  });
+  el.btnResetTournament.addEventListener('click', () => {
+    askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
+      store.resetTournament();
+      makeTimer();
+      renderAll();
+      showToast('已重置本局');
+    });
+  });
+
+  el.friendChips.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-friend]');
+    if (!chip) return;
+    const res = store.addPlayer(chip.dataset.friend);
+    if (!res.ok) showToast(res.error, 'error');
+  });
+
+  el.seatGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    const player = store.getState().players.find((p) => p.id === id);
+
+    if (action === 'rebuy') {
+      if (!player) return;
+      const res = store.rebuy(id);
+      if (!res.ok) showToast(res.error, 'error');
+      else {
+        showToast(`${player.name} 重买第 ${res.player.rebuys} 次`);
+        audio.unlock();
+        audio.breakBell();
+      }
+    } else if (action === 'eliminate') {
+      const res = store.eliminate(id);
+      if (!res.ok) showToast(res.error, 'error');
+      else {
+        showToast(`${player.name} 淘汰，第 ${res.place} 名`);
+        if (res.finished) {
+          audio.levelUpBell();
+          audio.speak(`${res.champion.name} 夺冠`);
+          showBanner('比赛结束', `${res.champion.name} 自动封冠！`, 'champion');
+        }
+      }
+    } else if (action === 'remove') {
+      const res = store.removePlayer(id);
+      if (!res.ok) showToast(res.error, 'error');
+      else showToast('已移除玩家');
+    }
+  });
+
+  // 结算
+  el.modeATab.addEventListener('click', () => setSettleMode('A'));
+  el.modeBTab.addEventListener('click', () => setSettleMode('B'));
+  el.btnSettleA.addEventListener('click', runSettleA);
+  el.btnSettleB.addEventListener('click', runSettleB);
+  el.hostSelect.addEventListener('change', () => {
+    store.updateSettings({ hostId: el.hostSelect.value || null });
+  });
+  el.stackInputs.addEventListener('input', (e) => {
+    if (e.target.matches('input[data-stack-id]')) updateStackCheck();
+  });
+  document.querySelectorAll('input[name="settleMethod"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!el.modeBBody.hidden) runSettleB();
+    });
+  });
+
+  // 设置
+  el.btnSettings.addEventListener('click', openSettings);
+  el.settingsForm.addEventListener('submit', saveSettings);
+  [el.setSplitFirst, el.setSplitSecond, el.setSplitFund].forEach((input) => {
+    input.addEventListener('input', updateSplitSum);
+  });
+
+  // 弹窗关闭
+  document.querySelectorAll('[data-close]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.close;
+      const modal = document.getElementById(id);
+      if (modal) modal.hidden = true;
+    });
+  });
+  el.confirmOk.addEventListener('click', () => {
+    el.confirmModal.hidden = true;
+    const fn = confirmAction;
+    confirmAction = null;
+    if (typeof fn === 'function') fn();
+  });
+  el.bannerClose.addEventListener('click', () => { el.banner.hidden = true; });
+
+  // Escape 关闭最上层弹窗
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!el.banner.hidden) el.banner.hidden = true;
+      else if (!el.confirmModal.hidden) el.confirmModal.hidden = true;
+      else if (!el.settingsModal.hidden) el.settingsModal.hidden = true;
+      else if (el.panelsShell.classList.contains('open')) closePanel();
+    }
+  });
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  if (window.__OFFLINE_SINGLE__) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 启动                                                                  */
+/* ------------------------------------------------------------------ */
+function init() {
+  makeTimer();
+  store.subscribe(syncUiFromStore);
+  renderRules();
+  renderAll();
+  bindEvents();
+  registerServiceWorker();
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>

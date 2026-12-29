@@ -1,0 +1,11 @@
+{
+  "name": "poker-sng",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "6-9 人朋友局德州扑克 SNG 计时、规则速查与双模式结算工具",
+  "scripts": {
+    "build": "node scripts/build-offline.mjs",
+    "test": "node tests/smoke.test.mjs"
+  }
+}
