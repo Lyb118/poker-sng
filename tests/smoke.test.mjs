@@ -249,6 +249,46 @@ assertEq(drawUndo.label, '重抽庄位', 'drawButton 单独压入的撤销标签
 unsubscribe();
 
 /* ------------------------------------------------------------------ */
+console.log('\n[6b] 回归：撤销玩家/重买/排座不覆盖实时盲注计时器');
+/* ------------------------------------------------------------------ */
+const timerStore = createStore({ persist: false });
+timerStore.setPlayers(['A', 'B', 'C', 'D', 'E', 'F']);
+timerStore.setTimerState({
+  index: 3,
+  remainingMs: 123456,
+  running: true,
+  targetEndTime: 1700000000000,
+});
+const liveTimerRef = timerStore.getState().timer;
+const liveTimerExpected = { index: 3, remainingMs: 123456, running: true, targetEndTime: 1700000000000 };
+
+function assertLiveTimer(label) {
+  const current = timerStore.getState().timer;
+  assert(
+    current === liveTimerRef
+      && current.index === liveTimerExpected.index
+      && current.remainingMs === liveTimerExpected.remainingMs
+      && current.running === liveTimerExpected.running
+      && current.targetEndTime === liveTimerExpected.targetEndTime,
+    `${label}：撤销不覆盖或重置实时 state.timer`,
+  );
+}
+
+const addedPlayer = timerStore.addPlayer('G');
+assert(addedPlayer.ok, '添加玩家成功');
+assert(timerStore.undo().ok, '撤销添加玩家成功');
+assertLiveTimer('玩家操作');
+
+const rebuyTarget = timerStore.getState().players[0];
+assert(timerStore.rebuy(rebuyTarget.id).ok, '重买成功');
+assert(timerStore.undo().ok, '撤销重买成功');
+assertLiveTimer('重买操作');
+
+assert(timerStore.randomizeSeats().ok, '随机排座成功');
+assert(timerStore.undo().ok, '撤销随机排座成功');
+assertLiveTimer('排座操作');
+
+/* ------------------------------------------------------------------ */
 console.log('\n[7] 回归：app.js 订阅状态 + init() 中 makeTimer() 先于 renderAll()');
 /* ------------------------------------------------------------------ */
 const appSource = readFileSync(join(ROOT, 'js/app.js'), 'utf8');
@@ -418,7 +458,7 @@ assert(
   '离线单文件使用普通 <script> IIFE（含 use strict）',
 );
 assert(/window\.__OFFLINE_SINGLE__\s*=\s*true/.test(offlineHtml), '离线单文件设置 __OFFLINE_SINGLE__ 标记');
-assert(offlineHtml.includes('})();\n</script>'), '离线单文件 IIFE 正确收尾');
+assert(/\}\)\(\);\r?\n<\/script>/.test(offlineHtml), '离线单文件 IIFE 正确收尾');
 
 const RESIDUAL = ['单位：元', '·', '全程无前注'].join(' ');
 const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.md', '.webmanifest', '.svg']);

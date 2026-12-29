@@ -1051,7 +1051,6 @@ function bindEvents() {
       showToast(res.error, 'error');
       return;
     }
-    makeTimer();
     renderAll();
     showToast(`已撤销：${res.label}`);
   });

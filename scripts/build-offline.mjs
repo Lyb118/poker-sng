@@ -69,6 +69,9 @@ function main() {
   // 3) 单文件不需要外部 manifest（离线单文件独立运行）
   html = html.replace(/<link rel="manifest" href="manifest\.webmanifest"\s*\/>\s*/, '');
 
+  // 4) 归一化换行，保证 Windows 下产物与断言稳定一致
+  html = html.replace(/\r\n/g, '\n');
+
   writeFileSync(OUTPUT, html, 'utf8');
 
   const bytes = statSync(OUTPUT).size;

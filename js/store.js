@@ -153,7 +153,6 @@ function snapshotOf(state) {
     nextPlayerId: state.nextPlayerId,
     nextSeat: state.nextSeat,
     log: clone(state.log),
-    timer: clone(state.timer),
   };
 }
 
@@ -451,7 +450,6 @@ export function createStore({
       state.nextPlayerId = snapshot.nextPlayerId;
       state.nextSeat = snapshot.nextSeat;
       state.log = snapshot.log;
-      state.timer = snapshot.timer;
       log(`撤销：${entry.label}`);
       emit();
       return { ok: true, label: entry.label };
