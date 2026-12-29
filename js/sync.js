@@ -20,13 +20,35 @@ export const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const ROOM_CODE_LENGTH = 6;
 export const SYNC_REQUEST_TIMEOUT_MS = 6000;
 export const SYNC_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+export const REMOTE_SECRET_LENGTH = 12;
+export const REMOTE_CMD_QUEUE_LIMIT = 10;
+export const REMOTE_CMD_TTL_MS = 45000;
+export const REMOTE_CMD_TIMEOUT_MS = 10000;
+export const REMOTE_HOST_STALE_MS = 40000;
+export const REMOTE_POLL_INTERVAL_MS = 2000;
+export const HOST_CMD_POLL_INTERVAL_MS = 1500;
 
 const sync_JOIN_PREFIX = 'psng:join:';
 const sync_ROOM_PREFIX = 'psng:room:';
+const sync_CMD_PREFIX = 'psng:cmd:';
 const sync_CLIENT_RE = /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/;
 const sync_ROOM_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+const sync_REMOTE_SECRET_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10,16}$/;
+const sync_VERIFIER_RE = /^[0-9a-f]{24}$/;
+const sync_MAX_REMOTE_DEVICES = 10;
+const sync_MAX_ACK_RESULTS = 5;
 const sync_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g;
 const sync_HOST_TAB_KEY = 'poker-sng/host-tab';
+const sync_SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
 
 /* ------------------------------------------------------------------ */
 /* 基础纯函数：房间码 / 客户端 ID / 昵称                                */
@@ -87,6 +109,191 @@ export function buildJoinPrefixFilter(roomCode) {
   const code = normalizeRoomCode(roomCode);
   if (!code) throw new Error('无效的房间码');
   return `${sync_JOIN_PREFIX}${code}:*`;
+}
+
+/* ------------------------------------------------------------------ */
+/* v3 局主手机遥控：密钥、单向校验指纹、命令队列与行键                  */
+/* ------------------------------------------------------------------ */
+function sync_rotr(value, bits) {
+  return ((value >>> bits) | (value << (32 - bits))) >>> 0;
+}
+
+/** 纯 JS 同步 SHA-256（FIPS 180-4，UTF-8 输入，输出 64 位小写 hex）。 */
+function sync_sha256Hex(input) {
+  const text = String(input ?? '');
+  const bytes = [];
+  for (let i = 0; i < text.length; i += 1) {
+    let code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        i += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    }
+  }
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  const hi = Math.floor(bitLen / 0x100000000) >>> 0;
+  const lo = bitLen >>> 0;
+  bytes.push(
+    (hi >>> 24) & 255,
+    (hi >>> 16) & 255,
+    (hi >>> 8) & 255,
+    hi & 255,
+    (lo >>> 24) & 255,
+    (lo >>> 16) & 255,
+    (lo >>> 8) & 255,
+    lo & 255,
+  );
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+  const w = new Array(64);
+  for (let offset = 0; offset < bytes.length; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      const j = offset + i * 4;
+      w[i] = (((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = (sync_rotr(w[i - 15], 7) ^ sync_rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+      const s1 = (sync_rotr(w[i - 2], 17) ^ sync_rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+    for (let i = 0; i < 64; i += 1) {
+      const s1 = (sync_rotr(e, 6) ^ sync_rotr(e, 11) ^ sync_rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+      const temp1 = (h + s1 + ch + sync_SHA256_K[i] + w[i]) >>> 0;
+      const s0 = (sync_rotr(a, 2) ^ sync_rotr(a, 13) ^ sync_rotr(a, 22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const temp2 = (s0 + maj) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((value) => value.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+export function generateRemoteSecret(random = Math.random) {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(REMOTE_SECRET_LENGTH);
+      crypto.getRandomValues(bytes);
+      let out = '';
+      for (let i = 0; i < bytes.length; i += 1) {
+        out += ROOM_CODE_ALPHABET[bytes[i] & 31];
+      }
+      return out;
+    }
+  } catch {
+    /* 回退 random */
+  }
+  return sync_randomChars(REMOTE_SECRET_LENGTH, random);
+}
+
+export function isValidRemoteSecret(secret) {
+  return typeof secret === 'string' && sync_REMOTE_SECRET_RE.test(secret);
+}
+
+export function normalizeRemoteSecret(raw) {
+  const secret = String(raw ?? '').trim().toUpperCase();
+  return isValidRemoteSecret(secret) ? secret : '';
+}
+
+export function computeCtrlVerifier(roomCode, remoteSecret) {
+  const code = normalizeRoomCode(roomCode);
+  const secret = normalizeRemoteSecret(remoteSecret);
+  if (!code || !secret) return '';
+  return sync_sha256Hex(`psng-ctrl-v3:${code}:${secret}`).slice(0, 24);
+}
+
+export function verifyCtrlSecret(roomCode, remoteSecret, expectedVerifier) {
+  const expected = String(expectedVerifier ?? '').trim();
+  if (!sync_VERIFIER_RE.test(expected)) return false;
+  const actual = computeCtrlVerifier(roomCode, remoteSecret);
+  return Boolean(actual) && actual === expected;
+}
+
+export function buildCmdRowId(roomCode, clientId) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) throw new Error('无效的房间码');
+  if (!isValidClientId(clientId)) throw new Error('无效的客户端标识');
+  const rowId = `${sync_CMD_PREFIX}${code}:${clientId}`;
+  if (rowId.includes('_') || rowId.includes('%')) throw new Error('无效的行键');
+  return rowId;
+}
+
+export function buildCmdPrefixFilter(roomCode) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) throw new Error('无效的房间码');
+  const prefix = `${sync_CMD_PREFIX}${code}:*`;
+  if (prefix.includes('_') || prefix.includes('%')) throw new Error('无效的行键前缀');
+  return prefix;
+}
+
+export function buildRemoteUrl(roomCode, remoteSecret, baseUrl = ONLINE_APP_URL) {
+  const code = normalizeRoomCode(roomCode);
+  const secret = normalizeRemoteSecret(remoteSecret);
+  const base = String(baseUrl || ONLINE_APP_URL);
+  if (!code || !secret) return base;
+  return `${base}${base.includes('?') ? '&' : '?'}room=${code}&ctrl=${secret}`;
+}
+
+export function stripCtrlParamFromUrl(href) {
+  const raw = String(href ?? '');
+  if (!raw) return raw;
+  try {
+    const url = new URL(raw);
+    if (!url.searchParams.has('ctrl')) return raw;
+    url.searchParams.delete('ctrl');
+    return url.toString();
+  } catch {
+    return raw;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -234,7 +441,69 @@ function sync_normalizeSyncMeta(raw) {
       reason: entry.reason != null ? String(entry.reason).slice(0, 32) : 'kicked',
     };
   }
-  return { processedJoins, kickedClients };
+  const ctrlVerifier = typeof meta.ctrlVerifier === 'string' && sync_VERIFIER_RE.test(meta.ctrlVerifier.trim().toLowerCase())
+    ? meta.ctrlVerifier.trim().toLowerCase()
+    : '';
+  const nowFallback = Date.now();
+  const processedCmdsRaw = meta.processedCmds && typeof meta.processedCmds === 'object' ? meta.processedCmds : {};
+  const processedCmds = {};
+  for (const [clientId, entry] of Object.entries(processedCmdsRaw)) {
+    if (!isValidClientId(clientId) || !entry || typeof entry !== 'object') continue;
+    processedCmds[clientId] = {
+      lastSeq: Math.max(0, Math.floor(Number(entry.lastSeq) || 0)),
+      at: Number.isFinite(Number(entry.at)) ? Number(entry.at) : nowFallback,
+    };
+  }
+  const cmdAcksRaw = meta.cmdAcks && typeof meta.cmdAcks === 'object' ? meta.cmdAcks : {};
+  const cmdAcks = {};
+  for (const [clientId, entry] of Object.entries(cmdAcksRaw)) {
+    if (!isValidClientId(clientId) || !entry || typeof entry !== 'object') continue;
+    const results = (Array.isArray(entry.results) ? entry.results : [])
+      .filter((item) => item && typeof item === 'object')
+      .map((item) => ({
+        seq: Math.max(0, Math.floor(Number(item.seq) || 0)),
+        ok: Boolean(item.ok),
+        code: item.code != null ? String(item.code).slice(0, 40) : null,
+        type: item.type != null ? String(item.type).slice(0, 64) : null,
+        message: item.message != null ? String(item.message).slice(0, 120) : '',
+      }))
+      .slice(-sync_MAX_ACK_RESULTS);
+    cmdAcks[clientId] = {
+      lastSeq: Math.max(0, Math.floor(Number(entry.lastSeq) || 0)),
+      ok: Boolean(entry.ok),
+      code: entry.code != null ? String(entry.code).slice(0, 40) : null,
+      type: entry.type != null ? String(entry.type).slice(0, 64) : null,
+      message: entry.message != null ? String(entry.message).slice(0, 120) : '',
+      at: Number.isFinite(Number(entry.at)) ? Number(entry.at) : nowFallback,
+      results,
+    };
+  }
+  const presenceRaw = meta.remotePresence && typeof meta.remotePresence === 'object' ? meta.remotePresence : {};
+  const remotePresence = {};
+  for (const [clientId, entry] of Object.entries(presenceRaw)) {
+    if (!isValidClientId(clientId) || !entry || typeof entry !== 'object') continue;
+    const connectedAt = Number.isFinite(Number(entry.connectedAt)) ? Number(entry.connectedAt) : nowFallback;
+    remotePresence[clientId] = {
+      label: String(entry.label != null ? entry.label : '遥控手机').replace(sync_CONTROL_RE, '').trim().slice(0, 24) || '遥控手机',
+      connectedAt,
+      lastSeenAt: Number.isFinite(Number(entry.lastSeenAt)) ? Number(entry.lastSeenAt) : connectedAt,
+    };
+  }
+  return {
+    processedJoins,
+    kickedClients,
+    ctrlVerifier,
+    processedCmds: sync_limitDeviceMap(processedCmds, 'at'),
+    cmdAcks: sync_limitDeviceMap(cmdAcks, 'at'),
+    remotePresence: sync_limitDeviceMap(remotePresence, 'lastSeenAt'),
+  };
+}
+
+function sync_limitDeviceMap(map, timeField) {
+  const entries = Object.entries(map);
+  if (entries.length <= sync_MAX_REMOTE_DEVICES) return map;
+  entries.sort((a, b) => (Number(b[1]?.[timeField]) || 0) - (Number(a[1]?.[timeField]) || 0));
+  return Object.fromEntries(entries.slice(0, sync_MAX_REMOTE_DEVICES));
 }
 
 /** 对外暴露的 syncMeta 白名单清洗器（本地持久化与同步控制器共用同一规则）。 */
@@ -269,7 +538,15 @@ export function buildTournamentResetSyncMeta({ syncMeta = null, players = [], no
       at: now,
     };
   }
-  return { processedJoins, kickedClients: {} };
+  return {
+    processedJoins,
+    kickedClients: {},
+    // 高危防死循环：遥控授权指纹、指令水位、回执与设备在线状态必须完整保留
+    ctrlVerifier: clean.ctrlVerifier,
+    processedCmds: sync_clone(clean.processedCmds),
+    cmdAcks: sync_clone(clean.cmdAcks),
+    remotePresence: sync_clone(clean.remotePresence),
+  };
 }
 
 /**
@@ -490,6 +767,250 @@ export function reconcileJoinRequests({
     metaChanged,
     decisions,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* v3 遥控指令队列：鉴权、排序、TTL 过期与回执封装                        */
+/* ------------------------------------------------------------------ */
+function sync_recordCmdAck(meta, clientId, result, at) {
+  const existing = meta.cmdAcks[clientId];
+  const previousLast = existing ? Math.max(0, Math.floor(Number(existing.lastSeq) || 0)) : 0;
+  const resultEntry = {
+    seq: Math.max(0, Math.floor(Number(result.seq) || 0)),
+    ok: Boolean(result.ok),
+    code: result.code != null ? String(result.code).slice(0, 40) : null,
+    type: result.type != null ? String(result.type).slice(0, 64) : null,
+    message: result.message != null ? String(result.message).slice(0, 120) : '',
+  };
+  const results = existing && Array.isArray(existing.results) ? existing.results.slice() : [];
+  const filtered = results.filter((item) => Number(item.seq) !== resultEntry.seq);
+  filtered.push(resultEntry);
+  filtered.sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
+  const isNewest = !existing || resultEntry.seq >= previousLast;
+  const next = {
+    lastSeq: Math.max(previousLast, resultEntry.seq),
+    ok: isNewest ? resultEntry.ok : Boolean(existing.ok),
+    code: isNewest ? resultEntry.code : (existing && existing.code != null ? existing.code : null),
+    type: isNewest ? resultEntry.type : (existing && existing.type != null ? existing.type : null),
+    message: isNewest ? resultEntry.message : (existing ? existing.message : ''),
+    at,
+    results: filtered.slice(-sync_MAX_ACK_RESULTS),
+  };
+  meta.cmdAcks[clientId] = next;
+  return next;
+}
+
+/**
+ * 消费一轮 psng:cmd 遥控指令（纯函数，不修改入参）。
+ * 返回 { syncMeta, changed, executedCount, acks, presenceUpdated }。
+ */
+export function reconcileRemoteCommands({
+  cmdRows = [],
+  syncMeta = null,
+  roomCode = null,
+  remoteSecret = '',
+  nowMs = Date.now(),
+  hostOffsetMs = null,
+  executeCommand = null,
+  ttlMs = REMOTE_CMD_TTL_MS,
+} = {}) {
+  const meta = sync_clone(sync_normalizeSyncMeta(syncMeta));
+  const code = normalizeRoomCode(roomCode);
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const offsetRaw = Number(hostOffsetMs);
+  const hasOffset = hostOffsetMs != null && Number.isFinite(offsetRaw);
+  const hostServerNow = Math.round(now + (hasOffset ? offsetRaw : 0));
+  const hostSecret = normalizeRemoteSecret(remoteSecret);
+  const ttl = Number.isFinite(Number(ttlMs)) ? Math.max(0, Number(ttlMs)) : REMOTE_CMD_TTL_MS;
+  const acks = [];
+  let changed = false;
+  let executedCount = 0;
+  let presenceUpdated = false;
+  if (!code) {
+    return { syncMeta: meta, changed: false, executedCount: 0, acks, presenceUpdated: false };
+  }
+
+  const pendingCommands = [];
+  const rows = Array.isArray(cmdRows) ? cmdRows : [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    let payload = row.payload;
+    if (typeof payload === 'string') {
+      try {
+        payload = JSON.parse(payload);
+      } catch {
+        payload = null;
+      }
+    }
+    if (!payload || typeof payload !== 'object') continue;
+    const clientId = String(payload.clientId ?? '');
+    if (!isValidClientId(clientId)) continue;
+    let expectedRowId = '';
+    try {
+      expectedRowId = buildCmdRowId(code, clientId);
+    } catch {
+      continue;
+    }
+    const rowId = row.room_id != null ? String(row.room_id) : '';
+    if (rowId !== expectedRowId) continue;
+    if (payload.type !== 'cmd') continue;
+    if (normalizeRoomCode(payload.roomCode) !== code) continue;
+    const rawCmds = Array.isArray(payload.cmds) ? payload.cmds : [];
+    const cmds = rawCmds
+      .filter((cmd) => (
+        cmd
+        && typeof cmd === 'object'
+        && typeof cmd.type === 'string'
+        && cmd.type
+        && Number.isFinite(Number(cmd.seq))
+        && Math.floor(Number(cmd.seq)) >= 1
+      ))
+      .map((cmd) => ({
+        seq: Math.floor(Number(cmd.seq)),
+        type: String(cmd.type).slice(0, 64),
+        payload: cmd.payload && typeof cmd.payload === 'object' ? cmd.payload : {},
+        sentAt: cmd.sentAt != null && Number.isFinite(Number(cmd.sentAt)) ? Number(cmd.sentAt) : null,
+        serverSentAtMs: cmd.serverSentAtMs != null && Number.isFinite(Number(cmd.serverSentAtMs))
+          ? Number(cmd.serverSentAtMs)
+          : null,
+        hostSentAtMs: cmd.hostSentAtMs != null && Number.isFinite(Number(cmd.hostSentAtMs))
+          ? Number(cmd.hostSentAtMs)
+          : null,
+      }));
+    const maxSeqInRow = cmds.reduce((max, cmd) => Math.max(max, cmd.seq), 0);
+    const lastType = cmds.length ? cmds[cmds.length - 1].type : null;
+    const rawLabel = String(payload.deviceLabel ?? '').replace(sync_CONTROL_RE, '').trim().slice(0, 24);
+    const deviceLabel = rawLabel || '遥控手机';
+    const authOk = Boolean(hostSecret)
+      && normalizeRemoteSecret(payload.auth) !== ''
+      && payload.auth === hostSecret;
+    if (!authOk) {
+      if (maxSeqInRow > 0) {
+        const existing = meta.cmdAcks[clientId];
+        const nextAck = {
+          lastSeq: maxSeqInRow,
+          ok: false,
+          code: 'AUTH_INVALID',
+          type: lastType,
+          message: '遥控授权已失效，请重新扫码',
+          at: hostServerNow,
+          results: existing && Array.isArray(existing.results)
+            ? existing.results.map((item) => ({ ...item }))
+            : [],
+        };
+        const prevSig = existing ? JSON.stringify({ ...existing, at: 0 }) : '';
+        meta.cmdAcks[clientId] = nextAck;
+        if (prevSig !== JSON.stringify({ ...nextAck, at: 0 })) changed = true;
+        acks.push({ clientId, ...nextAck });
+      }
+      continue;
+    }
+    for (const cmd of cmds) {
+      pendingCommands.push({ ...cmd, clientId, deviceLabel });
+    }
+  }
+
+  pendingCommands.sort((a, b) => {
+    const ta = a.serverSentAtMs ?? a.hostSentAtMs ?? a.sentAt ?? 0;
+    const tb = b.serverSentAtMs ?? b.hostSentAtMs ?? b.sentAt ?? 0;
+    return ta - tb
+      || (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0)
+      || a.seq - b.seq;
+  });
+
+  const seen = new Set();
+  for (const cmd of pendingCommands) {
+    const key = `${cmd.clientId}:${cmd.seq}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const processed = meta.processedCmds[cmd.clientId];
+    const lastDone = processed ? Math.max(0, Math.floor(Number(processed.lastSeq) || 0)) : 0;
+    if (cmd.seq <= lastDone) continue;
+
+    let ageMs = NaN;
+    if (cmd.serverSentAtMs != null && hasOffset) {
+      ageMs = (now + offsetRaw) - cmd.serverSentAtMs;
+    } else if (cmd.hostSentAtMs != null) {
+      ageMs = now - cmd.hostSentAtMs;
+    } else if (cmd.sentAt != null) {
+      ageMs = now - cmd.sentAt;
+    }
+
+    meta.processedCmds[cmd.clientId] = { lastSeq: cmd.seq, at: now };
+    const prevPresence = meta.remotePresence[cmd.clientId];
+    meta.remotePresence[cmd.clientId] = {
+      label: prevPresence && prevPresence.label ? prevPresence.label : cmd.deviceLabel,
+      connectedAt: prevPresence && Number.isFinite(Number(prevPresence.connectedAt))
+        ? Number(prevPresence.connectedAt)
+        : hostServerNow,
+      lastSeenAt: hostServerNow,
+    };
+    if (!prevPresence || prevPresence.lastSeenAt !== hostServerNow || prevPresence.label !== meta.remotePresence[cmd.clientId].label) {
+      presenceUpdated = true;
+      changed = true;
+    }
+    changed = true;
+
+    if (Number.isFinite(ageMs) && ageMs > ttl) {
+      const entry = sync_recordCmdAck(meta, cmd.clientId, {
+        seq: cmd.seq,
+        ok: false,
+        code: 'CMD_EXPIRED',
+        type: cmd.type,
+        message: '指令已过期，请重新操作',
+      }, hostServerNow);
+      acks.push({ clientId: cmd.clientId, ...entry });
+      continue;
+    }
+
+    let outcome = { ok: true, code: null, message: '' };
+    if (typeof executeCommand === 'function') {
+      try {
+        const raw = executeCommand(
+          {
+            seq: cmd.seq,
+            type: cmd.type,
+            payload: sync_clone(cmd.payload),
+            sentAt: cmd.sentAt,
+            serverSentAtMs: cmd.serverSentAtMs,
+            hostSentAtMs: cmd.hostSentAtMs,
+          },
+          { clientId: cmd.clientId, deviceLabel: cmd.deviceLabel, syncMeta: meta },
+        );
+        if (raw && typeof raw === 'object') {
+          outcome = {
+            ok: raw.ok !== false,
+            code: raw.code != null ? String(raw.code).slice(0, 40) : null,
+            message: raw.message != null ? String(raw.message).slice(0, 200) : '',
+          };
+        } else if (typeof raw === 'string') {
+          outcome = { ok: true, code: null, message: raw.slice(0, 200) };
+        }
+      } catch (error) {
+        outcome = {
+          ok: false,
+          code: error && error.code ? String(error.code).slice(0, 40) : 'EXEC_FAILED',
+          message: String(error && error.message ? error.message : '指令执行失败').slice(0, 200),
+        };
+      }
+    }
+    executedCount += 1;
+    const entry = sync_recordCmdAck(meta, cmd.clientId, {
+      seq: cmd.seq,
+      ok: outcome.ok,
+      code: outcome.code,
+      type: cmd.type,
+      message: outcome.message,
+    }, hostServerNow);
+    acks.push({ clientId: cmd.clientId, ...entry });
+  }
+
+  if (changed) {
+    meta.cmdAcks = sync_limitDeviceMap(meta.cmdAcks, 'at');
+    meta.processedCmds = sync_limitDeviceMap(meta.processedCmds, 'at');
+    meta.remotePresence = sync_limitDeviceMap(meta.remotePresence, 'lastSeenAt');
+  }
+  return { syncMeta: meta, changed, executedCount, acks, presenceUpdated };
 }
 
 /* ------------------------------------------------------------------ */
@@ -876,7 +1397,8 @@ async function sync_request(url, {
  * 网络、时钟校准、轮询、退避、可见性生命周期都在此收敛；业务状态通过回调与外部交互。
  */
 export function createSyncController(opts = {}) {
-  const role = opts.role === 'guest' ? 'guest' : 'host';
+  const role = opts.role === 'guest' ? 'guest' : opts.role === 'remote' ? 'remote' : 'host';
+  const isClientRole = role === 'guest' || role === 'remote';
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
   const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
   let roomCode = normalizeRoomCode(opts.roomCode);
@@ -903,6 +1425,7 @@ export function createSyncController(opts = {}) {
   let hostMetaStore = opts.getHostMeta ? opts.getHostMeta() : null;
   if (hostMetaStore && typeof hostMetaStore === 'object') hostMeta = { ...hostMeta, ...hostMetaStore };
   let joinPollFailures = 0;
+  let cmdPollFailures = 0;
   let pushFailures = 0;
   let guestFailures = 0;
   let pushing = false;
@@ -929,9 +1452,14 @@ export function createSyncController(opts = {}) {
     pushRetry: null,
     heartbeat: null,
     joinPoll: null,
+    cmdPoll: null,
     guestPoll: null,
     guestRetry: null,
     joinRetry: null,
+    cmdRetry: null,
+    fastPoll1: null,
+    fastPoll2: null,
+    watchdog: null,
   };
 
   function setTimer(name, fn, delay) {
@@ -991,6 +1519,14 @@ export function createSyncController(opts = {}) {
     });
   }
 
+  function hostCmdUrl() {
+    return sync_buildQuery(SYNC_ENDPOINT, {
+      room_id: `like.${encodeURIComponent(buildCmdPrefixFilter(roomCode))}`,
+      select: 'room_id,payload,updated_at',
+      limit: '50',
+    });
+  }
+
   async function upsertRow(rowId, payload) {
     const url = sync_buildQuery(SYNC_ENDPOINT, { on_conflict: 'room_id' });
     const result = await sync_request(url, {
@@ -1028,7 +1564,7 @@ export function createSyncController(opts = {}) {
     if (typeof opts.getSyncMeta === 'function') {
       try { return sync_normalizeSyncMeta(opts.getSyncMeta()); } catch { /* fallback */ }
     }
-    return { processedJoins: {}, kickedClients: {} };
+    return sync_normalizeSyncMeta(null);
   }
 
   function sync_persistHostMeta(patch = {}) {
@@ -1222,6 +1758,65 @@ export function createSyncController(opts = {}) {
     setTimer('joinPoll', () => { hostPollJoins(); }, delay);
   }
 
+  function hostCmdPollDelay() {
+    if (cmdPollFailures > 0) return Math.min(12000, 3000 * 2 ** (cmdPollFailures - 1));
+    return HOST_CMD_POLL_INTERVAL_MS;
+  }
+
+  function scheduleHostCmdPoll() {
+    clearTimer('cmdPoll');
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return;
+    if (!visible || !online) return;
+    setTimer('cmdPoll', () => { hostPollCommands(); }, hostCmdPollDelay());
+  }
+
+  async function hostPollCommands() {
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return;
+    clearTimer('cmdPoll');
+    if (!visible || !online) {
+      scheduleHostCmdPoll();
+      return;
+    }
+    const result = await sync_request(hostCmdUrl(), { fetchImpl, now });
+    if (!running || suspended || closed) return;
+    tryCalibrate(result);
+    if (result.ok) {
+      cmdPollFailures = 0;
+      const rows = Array.isArray(result.data) ? result.data : [];
+      const secret = typeof opts.getRemoteSecret === 'function' ? opts.getRemoteSecret() : '';
+      const reconciled = reconcileRemoteCommands({
+        cmdRows: rows,
+        syncMeta: sync_getSyncMeta(),
+        roomCode,
+        remoteSecret: secret,
+        nowMs: now(),
+        hostOffsetMs: Number.isFinite(clockOffsetMs) ? clockOffsetMs : null,
+        executeCommand: typeof opts.executeRemoteCommand === 'function' ? opts.executeRemoteCommand : null,
+      });
+      if (reconciled.changed) {
+        if (typeof opts.setSyncMeta === 'function') {
+          try { opts.setSyncMeta(reconciled.syncMeta); } catch { /* ignore */ }
+        }
+        if (reconciled.presenceUpdated && typeof opts.onRemotePresence === 'function') {
+          try { opts.onRemotePresence(reconciled.syncMeta, reconciled); } catch { /* ignore */ }
+        }
+        hostPushNow();
+      }
+      if (typeof opts.onCommandsProcessed === 'function') {
+        try { opts.onCommandsProcessed(reconciled); } catch { /* ignore */ }
+      }
+    } else {
+      cmdPollFailures += 1;
+      emitStatus({
+        connected: false,
+        state: 'retrying',
+        lastError: result.error || 'cmd-poll-failed',
+        retryDelayMs: Math.min(12000, 3000 * 2 ** (cmdPollFailures - 1)),
+      });
+    }
+    scheduleHostCmdPoll();
+  }
+
   async function claimRoom(maxAttempts = 5) {
     if (role !== 'host') return { ok: false, error: '仅局主可开房' };
     let lastError = null;
@@ -1299,12 +1894,12 @@ export function createSyncController(opts = {}) {
     scheduleHostJoinPoll();
   }
 
-  function hostResetForNewGame() {
+  function hostResetForNewGame({ skipPush = false } = {}) {
     if (role !== 'host' || closed) return;
     sync_persistHostMeta({ joinOpen: true, autoLockTriggered: false, autoLockAfterRebuy: true });
     emitStatus({ state: 'active' });
     clearTimer('joinPoll');
-    scheduleHostPush(0);
+    if (!skipPush) scheduleHostPush(0);
     scheduleHostJoinPoll();
   }
 
@@ -1324,6 +1919,17 @@ export function createSyncController(opts = {}) {
   let pendingJoin = null;
   let joinSending = false;
   let joinFailures = 0;
+  let lastPayload = null;
+  let lastRoomReceivedAtMs = null;
+  let lastRoomPushedAtMs = null;
+  let cmdOutbox = [];
+  let localCmdSeq = 0;
+  let remoteProcessedSeq = 0;
+  let cmdSending = false;
+  let cmdFlushDirty = false;
+  let cmdFailures = 0;
+  let cmdSendPromise = null;
+  let fastPollTargetSeq = 0;
 
   function guestRowUrl() {
     return hostRowUrl(buildRoomRowId(roomCode));
@@ -1335,6 +1941,15 @@ export function createSyncController(opts = {}) {
     if (!row || !row.payload) return { ok: false, empty: true };
     const payload = sanitizeRemoteRoomPayload(row.payload, { expectedRoomCode: roomCode });
     if (!payload) return { ok: false, invalid: true };
+    lastPayload = payload;
+    lastRoomReceivedAtMs = now();
+    lastRoomPushedAtMs = Number.isFinite(Number(payload.pushedAtMs)) && Number(payload.pushedAtMs) > 0
+      ? Number(payload.pushedAtMs)
+      : lastRoomReceivedAtMs;
+    if (role === 'remote') {
+      const processed = Number(payload.syncMeta?.processedCmds?.[opts.clientId]?.lastSeq) || 0;
+      if (processed > 0) syncRemoteAckWatermark(processed);
+    }
     if (typeof opts.onRoomPayload === 'function') {
       try { opts.onRoomPayload(payload); } catch { /* ignore */ }
     }
@@ -1342,7 +1957,8 @@ export function createSyncController(opts = {}) {
   }
 
   async function guestPollNow() {
-    if (role !== 'guest' || !running || destroyed || closed || !roomCode) return;
+    if (!isClientRole || !running || destroyed || closed || !roomCode) return;
+    clearTimer('guestPoll');
     if (!visible || !online) {
       scheduleGuestPoll();
       return;
@@ -1352,6 +1968,7 @@ export function createSyncController(opts = {}) {
     tryCalibrate(result);
     if (result.ok) {
       const emitted = guestEmitPayload(result.data);
+      if (destroyed || !running) return;
       if (emitted.ok) {
         guestFailures = 0;
         if (emitted.payload.status === 'closed') {
@@ -1359,6 +1976,8 @@ export function createSyncController(opts = {}) {
           emitStatus({ connected: true, state: 'closed', lastSyncAt: now(), lastError: null, retryDelayMs: 0, closed: true });
           clearTimer('guestPoll');
           clearTimer('guestRetry');
+          clearTimer('fastPoll1');
+          clearTimer('fastPoll2');
           return;
         }
         emitStatus({ connected: true, state: 'active', lastSyncAt: now(), lastError: null, retryDelayMs: 0 });
@@ -1370,9 +1989,9 @@ export function createSyncController(opts = {}) {
         state: 'waiting',
         lastSyncAt: now(),
         lastError: emitted.empty ? '等待局主推送房间数据' : '房间数据格式异常',
-        retryDelayMs: 3000,
+        retryDelayMs: role === 'remote' ? REMOTE_POLL_INTERVAL_MS : 3000,
       });
-      scheduleGuestPoll(3000);
+      scheduleGuestPoll(role === 'remote' ? REMOTE_POLL_INTERVAL_MS : 3000);
       return;
     }
     guestFailures += 1;
@@ -1383,13 +2002,15 @@ export function createSyncController(opts = {}) {
 
   function scheduleGuestPoll(delayMs = null) {
     clearTimer('guestPoll');
-    if (role !== 'guest' || !running || destroyed || closed) return;
+    if (!isClientRole || !running || destroyed || closed) return;
     if (!visible || !online) return;
     const delay = Number.isFinite(delayMs)
       ? delayMs
       : guestFailures > 0
         ? Math.min(12000, 3000 * 2 ** (guestFailures - 1))
-        : 3000;
+        : role === 'remote'
+          ? REMOTE_POLL_INTERVAL_MS
+          : 3000;
     setTimer('guestPoll', () => { guestPollNow(); }, delay);
   }
 
@@ -1448,6 +2069,196 @@ export function createSyncController(opts = {}) {
     return sendPendingJoin();
   }
 
+  /* ---------------- remote：串行滚动指令队列与心跳看门狗 ---------------- */
+  function remoteScheduleFastPolls(targetSeq) {
+    fastPollTargetSeq = Math.max(0, Math.floor(Number(targetSeq) || 0));
+    clearTimer('fastPoll1');
+    clearTimer('fastPoll2');
+    setTimer('fastPoll1', () => {
+      guestPollNow();
+    }, 500);
+    setTimer('fastPoll2', () => {
+      if (fastPollTargetSeq > 0 && remoteProcessedSeq >= fastPollTargetSeq) return;
+      guestPollNow();
+    }, 1400);
+  }
+
+  function syncRemoteAckWatermark(processedSeq) {
+    const seq = Math.max(0, Math.floor(Number(processedSeq) || 0));
+    if (seq > remoteProcessedSeq) remoteProcessedSeq = seq;
+    if (cmdOutbox.length) {
+      cmdOutbox = cmdOutbox.filter((item) => Number(item.seq) > remoteProcessedSeq);
+    }
+    if (fastPollTargetSeq > 0 && remoteProcessedSeq >= fastPollTargetSeq) {
+      clearTimer('fastPoll2');
+    }
+    return cmdOutbox.length;
+  }
+
+  async function flushRemoteCommands() {
+    if (role !== 'remote' || !running || destroyed || closed || !roomCode) {
+      return { ok: false, error: 'not-ready' };
+    }
+    if (cmdSending) {
+      cmdFlushDirty = true;
+      return cmdSendPromise || Promise.resolve({ ok: false, queued: true });
+    }
+    if (!cmdOutbox.length) return { ok: true, skipped: true };
+    clearTimer('cmdRetry');
+    cmdSending = true;
+    cmdFlushDirty = false;
+    const snapshot = cmdOutbox.map((item) => sync_clone(item));
+    const targetSeq = snapshot.reduce((max, item) => Math.max(max, Number(item.seq) || 0), 0);
+    const payload = {
+      v: 3,
+      type: 'cmd',
+      roomCode,
+      clientId: opts.clientId,
+      auth: normalizeRemoteSecret(
+        typeof opts.getRemoteSecret === 'function' ? opts.getRemoteSecret() : opts.remoteSecret,
+      ),
+      deviceLabel: typeof opts.deviceLabel === 'string' && opts.deviceLabel
+        ? opts.deviceLabel.slice(0, 24)
+        : '局主手机',
+      updatedAt: now(),
+      cmds: snapshot,
+    };
+    let result = { ok: false };
+    try {
+      const rowId = buildCmdRowId(roomCode, opts.clientId);
+      result = await upsertRow(rowId, payload);
+      if (result && result.ok) {
+        cmdFailures = 0;
+        clearTimer('cmdRetry');
+        emitStatus({
+          connected: true,
+          state: closed ? 'closed' : 'active',
+          lastError: null,
+          retryDelayMs: 0,
+          lastPushAt: now(),
+        });
+        remoteScheduleFastPolls(targetSeq);
+        if (typeof opts.onCommandSent === 'function') {
+          try { opts.onCommandSent(snapshot); } catch { /* ignore */ }
+        }
+      } else {
+        cmdFailures += 1;
+        const delay = Math.min(12000, 3000 * 2 ** (cmdFailures - 1));
+        emitStatus({
+          connected: false,
+          state: 'retrying',
+          lastError: (result && result.error) || 'cmd-push-failed',
+          retryDelayMs: delay,
+        });
+        setTimer('cmdRetry', () => { flushRemoteCommands(); }, delay);
+      }
+    } catch (error) {
+      cmdFailures += 1;
+      const delay = Math.min(12000, 3000 * 2 ** (cmdFailures - 1));
+      emitStatus({
+        connected: false,
+        state: 'retrying',
+        lastError: String(error && error.message ? error.message : error || 'cmd-push-failed'),
+        retryDelayMs: delay,
+      });
+      setTimer('cmdRetry', () => { flushRemoteCommands(); }, delay);
+      result = { ok: false, error: String(error && error.message ? error.message : error || 'cmd-push-failed') };
+    } finally {
+      cmdSending = false;
+      if (cmdFlushDirty && cmdOutbox.length > 0 && running && !destroyed && !closed) {
+        cmdFlushDirty = false;
+        flushRemoteCommands();
+      }
+    }
+    return {
+      ok: Boolean(result && result.ok),
+      error: result && result.error ? result.error : null,
+      seq: targetSeq,
+    };
+  }
+
+  function remoteSendCommand(type, payload = {}) {
+    if (role !== 'remote' || !roomCode || closed) {
+      return Promise.resolve({ ok: false, error: 'not-ready' });
+    }
+    if (typeof type !== 'string' || !type) {
+      return Promise.resolve({ ok: false, error: 'invalid-type' });
+    }
+    const base = Math.max(localCmdSeq, remoteProcessedSeq);
+    const seq = base + 1;
+    localCmdSeq = seq;
+    const t = now();
+    const offset = Number.isFinite(clockOffsetMs) ? clockOffsetMs : 0;
+    const hostSentAtMs = lastRoomPushedAtMs != null && lastRoomReceivedAtMs != null
+      ? Math.round(lastRoomPushedAtMs + (t - lastRoomReceivedAtMs))
+      : null;
+    const cmd = {
+      seq,
+      type,
+      payload: payload && typeof payload === 'object' ? sync_clone(payload) : {},
+      sentAt: t,
+      serverSentAtMs: Math.round(t + offset),
+      hostSentAtMs,
+    };
+    cmdOutbox.push(cmd);
+    if (cmdOutbox.length > REMOTE_CMD_QUEUE_LIMIT) {
+      cmdOutbox = cmdOutbox.slice(-REMOTE_CMD_QUEUE_LIMIT);
+    }
+    const promise = flushRemoteCommands();
+    if (promise && typeof promise.then === 'function') {
+      cmdSendPromise = promise;
+      const clear = () => { if (cmdSendPromise === promise) cmdSendPromise = null; };
+      promise.then(clear, clear);
+    }
+    return promise;
+  }
+
+  function remoteGetPendingCommands() {
+    return cmdOutbox.map((item) => sync_clone(item));
+  }
+
+  function remoteGetStaleInfo() {
+    if (role !== 'remote') {
+      return { stale: false, pendingCount: 0, oldestAgeMs: 0, pendingTimedOut: false, hostStale: false };
+    }
+    const tNow = now();
+    if (closed) {
+      return { stale: false, pendingCount: cmdOutbox.length, oldestAgeMs: 0, pendingTimedOut: false, hostStale: false };
+    }
+    const oldest = cmdOutbox.length ? cmdOutbox[0] : null;
+    const oldestAgeMs = oldest ? Math.max(0, tNow - Number(oldest.sentAt || tNow)) : 0;
+    const pendingTimedOut = Boolean(oldest && oldestAgeMs > REMOTE_CMD_TIMEOUT_MS);
+    let hostStale = false;
+    if (lastPayload && lastPayload.status !== 'closed' && lastPayload.timer && lastPayload.timer.running) {
+      const offset = Number.isFinite(clockOffsetMs) ? clockOffsetMs : 0;
+      const remoteServerNow = tNow + offset;
+      const snapAt = Number(lastPayload.timer.serverSnapshotAtMs);
+      if (Number.isFinite(snapAt) && snapAt > 0 && remoteServerNow - snapAt > REMOTE_HOST_STALE_MS) {
+        hostStale = true;
+      }
+    }
+    return {
+      stale: pendingTimedOut || hostStale,
+      pendingCount: cmdOutbox.length,
+      oldestAgeMs,
+      pendingTimedOut,
+      hostStale,
+    };
+  }
+
+  function scheduleRemoteWatchdog() {
+    clearTimer('watchdog');
+    if (role !== 'remote' || !running || destroyed) return;
+    setTimer('watchdog', () => {
+      if (!running || destroyed) return;
+      const info = remoteGetStaleInfo();
+      if (typeof opts.onHostUnresponsive === 'function') {
+        try { opts.onHostUnresponsive(info); } catch { /* ignore */ }
+      }
+      scheduleRemoteWatchdog();
+    }, 1000);
+  }
+
   /* ---------------- 生命周期 ---------------- */
   function onVisibilityChange() {
     visible = !document.hidden;
@@ -1458,33 +2269,46 @@ export function createSyncController(opts = {}) {
       clearTimer('pushDebounce');
       clearTimer('pushRetry');
       clearTimer('joinPoll');
+      clearTimer('cmdPoll');
       clearTimer('heartbeat');
+      clearTimer('cmdRetry');
+      clearTimer('fastPoll1');
+      clearTimer('fastPoll2');
       emitStatus({ state: 'paused' });
       return;
     }
-    if (role === 'guest') {
+    if (isClientRole) {
       guestFailures = 0;
+      if (role === 'remote' && cmdOutbox.length > 0 && !cmdSending) flushRemoteCommands();
       guestPollNow();
+      if (role === 'remote') scheduleRemoteWatchdog();
     } else {
       joinPollFailures = 0;
+      cmdPollFailures = 0;
       hostPushNow();
       hostPollJoins();
       scheduleHostHeartbeat();
+      scheduleHostCmdPoll();
+      hostPollCommands();
     }
   }
 
   function onOnline() {
     online = true;
     if (!running) return;
-    if (role === 'guest') {
+    if (isClientRole) {
       guestFailures = 0;
-      if (pendingJoin) sendPendingJoin();
+      if (role === 'guest' && pendingJoin) sendPendingJoin();
+      if (role === 'remote' && cmdOutbox.length > 0 && !cmdSending) flushRemoteCommands();
       guestPollNow();
     } else {
       joinPollFailures = 0;
+      cmdPollFailures = 0;
       pushFailures = 0;
       hostPushNow();
       hostPollJoins();
+      scheduleHostCmdPoll();
+      hostPollCommands();
     }
   }
 
@@ -1504,6 +2328,7 @@ export function createSyncController(opts = {}) {
         clearTimer('pushRetry');
         clearTimer('heartbeat');
         clearTimer('joinPoll');
+        clearTimer('cmdPoll');
         emitStatus({ state: 'suspended', lastError: '检测到另一标签页接管控场，本页已暂停同步', suspended: true });
       }
     } catch {
@@ -1536,12 +2361,15 @@ export function createSyncController(opts = {}) {
       claimHostTab();
       hostPushNow();
       scheduleHostJoinPoll();
+      scheduleHostCmdPoll();
       scheduleHostHeartbeat();
+      hostPollCommands();
       if (typeof opts.onStarted === 'function') {
         try { opts.onStarted(); } catch { /* ignore */ }
       }
     } else {
       guestPollNow();
+      if (role === 'remote') scheduleRemoteWatchdog();
     }
   }
 
@@ -1583,11 +2411,23 @@ export function createSyncController(opts = {}) {
     schedulePush: scheduleHostPush,
     pushNow: hostPushNow,
     pollJoinsNow: hostPollJoins,
-    pollNow: () => (role === 'guest' ? guestPollNow() : hostPollJoins()),
+    pollCommandsNow: hostPollCommands,
+    pollNow: () => (isClientRole ? guestPollNow() : hostPollJoins()),
     submitJoin,
     kickFold: hostKickFold,
+    sendCommand: remoteSendCommand,
+    flushRemoteCommands,
+    syncRemoteAckWatermark,
+    getPendingCommands: remoteGetPendingCommands,
+    getStaleInfo: remoteGetStaleInfo,
+    getLocalCmdSeq: () => localCmdSeq,
+    getRemoteProcessedSeq: () => remoteProcessedSeq,
+    getLastPayload: () => lastPayload,
+    getLastRoomPushedAtMs: () => lastRoomPushedAtMs,
+    getLastRoomReceivedAtMs: () => lastRoomReceivedAtMs,
     _internals: {
       hostJoinUrl,
+      hostCmdUrl,
       hostRowUrl,
       guestRowUrl,
       upsertRow,

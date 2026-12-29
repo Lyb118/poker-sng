@@ -47,6 +47,10 @@
           <button class="btn small" id="btnGuestExit" type="button">退出房间</button>
         </span>
       </div>
+      <div class="remote-stale-alert" id="remoteStaleAlert" role="alert" hidden>
+        <span id="remoteStaleText">⚠️ 大屏未响应，请检查投屏电脑是否断网、锁屏或切入后台标签页</span>
+        <button class="btn small" id="btnRemoteRetry" type="button">立即检测</button>
+      </div>
     </div>
 
     <main class="main">
@@ -106,6 +110,11 @@
           <button class="btn" id="btnPlus" type="button">+1 分钟</button>
           <button class="btn" id="btnFullscreen" type="button">全屏</button>
           <button class="btn gold-outline" id="btnTestSound" type="button">🔔 试听提醒</button>
+        </div>
+        <div class="remote-quick-bar" id="remoteQuickBar">
+          <button class="btn small" id="btnRemoteUndo" type="button">↶ 撤销上一步</button>
+          <button class="btn small" id="btnRemoteJoinLock" type="button">🔓 报名开放中</button>
+          <span class="remote-pending-badge" id="remotePendingBadge" hidden>⏳ 同步中</span>
         </div>
         <p class="rebuy-note" id="rebuyLockNote">重买窗口：L1-L4 · 每人最多 2 次</p>
 
@@ -233,6 +242,7 @@
             <div class="mode-body" id="modeABody">
               <p class="mode-desc" id="modeADesc">免数筹码：按当前奖金比例自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
               <p class="status-line" id="modeAStatus"></p>
+              <div class="remote-mode-a-pick" id="remoteModeAPick" hidden></div>
               <button class="btn primary" id="btnSettleA" type="button">生成结算单与微信战报</button>
               <div id="resultA" class="result-area"></div>
             </div>
@@ -305,10 +315,11 @@
         </label>
         <p class="split-sum wide" id="splitSum">合计 100%</p>
         <label class="check wide"><input id="setRebuyToFund" type="checkbox" /> 重买款 100% 进聚餐基金（不放大冠亚军奖金）</label>
-        <label class="check"><input id="setSound" type="checkbox" /> 提示音</label>
-        <label class="check"><input id="setVoice" type="checkbox" /> 中文语音播报</label>
+        <label class="check host-only-setting"><input id="setSound" type="checkbox" /> 提示音</label>
+        <label class="check host-only-setting"><input id="setVoice" type="checkbox" /> 中文语音播报</label>
         <label class="check"><input id="setAutoAdvance" type="checkbox" /> 时间到自动进入下一段</label>
         <p class="settings-hint wide">重买窗口固定为 L1-L4；休息 1 开始后自动锁死。三项比例之和必须等于 100% 才能保存。</p>
+        <p class="settings-hint wide remote-only-hint">提示：大屏提示音与语音播报仅在大屏本机设置。</p>
         <p class="settings-error wide" id="settingsError" role="alert"></p>
       </div>
       <div class="modal-actions">
