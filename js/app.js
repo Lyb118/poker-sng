@@ -463,12 +463,26 @@ function detectRole() {
     rawRoom = '';
     rawCtrl = '';
   }
+  const hostRecord = readHostRoomRecord();
   const code = normalizeRoomCode(rawRoom);
   if (!code) {
     if (rawCtrl) scrubCtrlFromUrl();
+    const hostRecordFresh = Boolean(
+      hostRecord
+      && hostRecord.status !== 'closed'
+      && Date.now() - Number(hostRecord.createdAt || 0) <= SYNC_ROOM_TTL_MS,
+    );
+    if (hostRecordFresh) {
+      return {
+        role: 'host',
+        roomCode: hostRecord.roomCode,
+        hostRecord,
+        invalidRoomParam: Boolean(rawRoom && !code),
+      };
+    }
+    if (hostRecord) clearHostRoomRecord();
     return { role: 'host', roomCode: '', hostRecord: null, invalidRoomParam: Boolean(rawRoom && !code) };
   }
-  const hostRecord = readHostRoomRecord();
   if (hostRecord && hostRecord.roomCode === code) {
     if (rawCtrl) scrubCtrlFromUrl();
     return { role: 'host', roomCode: code, hostRecord, invalidRoomParam: false };
@@ -1695,7 +1709,8 @@ function renderRemotePresenceHtml() {
     .sort((a, b) => (Number(b[1].lastSeenAt) || 0) - (Number(a[1].lastSeenAt) || 0));
   if (!entries.length) return '⚪ 暂未检测到遥控手机连接';
   const entry = entries[0][1];
-  const ageSec = Math.max(0, Math.round((Date.now() - (Number(entry.lastSeenAt) || Date.now())) / 1000));
+  const serverNowMs = Date.now() + (syncRuntime.controller?.getClockOffset?.() || 0);
+  const ageSec = Math.max(0, Math.round((serverNowMs - (Number(entry.lastSeenAt) || serverNowMs)) / 1000));
   const ageText = ageSec <= 1 ? '刚刚' : `${ageSec} 秒前`;
   const label = String(entry.label || '局主手机').slice(0, 24);
   return `🟢 ${escapeHtml(label)}已连接 · ${ageText}活跃`;
@@ -1914,7 +1929,10 @@ function restoreHostRoomOnInit() {
   if (!isHostMode() || OFFLINE_SINGLE) return;
   const record = ROLE_INFO.hostRecord;
   if (!record) return;
-  if (record.status === 'closed') {
+  if (
+    record.status === 'closed'
+    || Date.now() - Number(record.createdAt || 0) > SYNC_ROOM_TTL_MS
+  ) {
     clearHostRoomRecord();
     return;
   }
@@ -2293,17 +2311,15 @@ function executeHostRemoteCommand(cmd, ctx = {}) {
       }
       case 'settlement.publishB': {
         try {
-          let st = store.getState();
+          const st = store.getState();
           const method = payload.method === 'chip-chop' ? 'chip' : payload.method;
           if (method !== 'chip' && method !== 'icm') {
             return remoteCmdFail('SETTLE_B_FAILED', '未知分配方式，仅支持 chip 或 icm');
           }
           const hostIdRaw = payload.hostId != null && payload.hostId !== '' ? String(payload.hostId) : null;
-          if (hostIdRaw && st.players.some((p) => p.id === hostIdRaw) && st.settings.hostId !== hostIdRaw) {
-            const upd = store.updateSettings({ hostId: hostIdRaw });
-            if (!upd.ok) return remoteCmdFail('SETTLE_B_FAILED', upd.error);
-            st = store.getState();
-          }
+          const targetHostId = hostIdRaw && st.players.some((p) => p.id === hostIdRaw)
+            ? hostIdRaw
+            : st.settings.hostId;
           const alive = st.players.filter((p) => !p.eliminated);
           const aliveById = new Map(alive.map((p) => [p.id, p]));
           const stacksRaw = Array.isArray(payload.stacks) ? payload.stacks : [];
@@ -2323,11 +2339,15 @@ function executeHostRemoteCommand(cmd, ctx = {}) {
             buyIn: st.settings.buyIn,
             prizeSplit: st.settings.prizeSplit,
             rebuyToFund: st.settings.rebuyToFund,
-            hostId: st.settings.hostId,
+            hostId: targetHostId,
             chips,
             startingStack: st.settings.startingStack,
             method,
           });
+          if (targetHostId && st.settings.hostId !== targetHostId) {
+            const upd = store.updateSettings({ hostId: targetHostId });
+            if (!upd.ok) return remoteCmdFail('SETTLE_B_FAILED', upd.error);
+          }
           el.resultB.innerHTML = buildResultHtml(result);
           bindCopy(el.resultB, result);
           publishSettlement(result);
@@ -2706,6 +2726,7 @@ function downgradeRemoteToGuest(reason) {
   if (code) clearRemoteAuth(code);
   const controller = syncRuntime.controller;
   syncRuntime.controller = null;
+  syncRuntime.remoteSecret = '';
   currentRole = 'guest';
   if (typeof document !== 'undefined') document.body.dataset.role = 'guest';
   if (controller) {
@@ -3076,8 +3097,9 @@ function renderRemoteStackInputs({ force = false } = {}) {
 
 function collectRemoteStacks() {
   const alive = remoteSortedAlivePlayers();
+  const domInputs = [...el.stackInputs.querySelectorAll('input[data-stack-id]')];
   return alive.map((p) => {
-    const input = el.stackInputs.querySelector(`input[data-stack-id="${p.id}"]`);
+    const input = domInputs.find((inp) => inp && inp.dataset && inp.dataset.stackId === p.id) || null;
     const raw = syncRuntime.remoteStackDraft[p.id] != null
       ? syncRuntime.remoteStackDraft[p.id]
       : input ? input.value : '';
@@ -3481,6 +3503,7 @@ function bindEvents() {
   // 面板
   el.btnRoom.addEventListener('click', () => {
     if (isGuestMode()) return;
+    if (isRemoteMode()) return;
     el.roomModal.hidden = false;
     renderRoomModal();
   });

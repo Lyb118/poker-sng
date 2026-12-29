@@ -1426,6 +1426,7 @@ export function createSyncController(opts = {}) {
   if (hostMetaStore && typeof hostMetaStore === 'object') hostMeta = { ...hostMeta, ...hostMetaStore };
   let joinPollFailures = 0;
   let cmdPollFailures = 0;
+  let cmdPolling = false;
   let pushFailures = 0;
   let guestFailures = 0;
   let pushing = false;
@@ -1772,49 +1773,55 @@ export function createSyncController(opts = {}) {
 
   async function hostPollCommands() {
     if (role !== 'host' || !running || suspended || closed || !roomCode) return;
-    clearTimer('cmdPoll');
-    if (!visible || !online) {
+    if (cmdPolling) return;
+    cmdPolling = true;
+    try {
+      clearTimer('cmdPoll');
+      if (!visible || !online) {
+        scheduleHostCmdPoll();
+        return;
+      }
+      const result = await sync_request(hostCmdUrl(), { fetchImpl, now });
+      if (!running || suspended || closed) return;
+      tryCalibrate(result);
+      if (result.ok) {
+        cmdPollFailures = 0;
+        const rows = Array.isArray(result.data) ? result.data : [];
+        const secret = typeof opts.getRemoteSecret === 'function' ? opts.getRemoteSecret() : '';
+        const reconciled = reconcileRemoteCommands({
+          cmdRows: rows,
+          syncMeta: sync_getSyncMeta(),
+          roomCode,
+          remoteSecret: secret,
+          nowMs: now(),
+          hostOffsetMs: Number.isFinite(clockOffsetMs) ? clockOffsetMs : null,
+          executeCommand: typeof opts.executeRemoteCommand === 'function' ? opts.executeRemoteCommand : null,
+        });
+        if (reconciled.changed) {
+          if (typeof opts.setSyncMeta === 'function') {
+            try { opts.setSyncMeta(reconciled.syncMeta); } catch { /* ignore */ }
+          }
+          if (reconciled.presenceUpdated && typeof opts.onRemotePresence === 'function') {
+            try { opts.onRemotePresence(reconciled.syncMeta, reconciled); } catch { /* ignore */ }
+          }
+          hostPushNow();
+        }
+        if (typeof opts.onCommandsProcessed === 'function') {
+          try { opts.onCommandsProcessed(reconciled); } catch { /* ignore */ }
+        }
+      } else {
+        cmdPollFailures += 1;
+        emitStatus({
+          connected: false,
+          state: 'retrying',
+          lastError: result.error || 'cmd-poll-failed',
+          retryDelayMs: Math.min(12000, 3000 * 2 ** (cmdPollFailures - 1)),
+        });
+      }
       scheduleHostCmdPoll();
-      return;
+    } finally {
+      cmdPolling = false;
     }
-    const result = await sync_request(hostCmdUrl(), { fetchImpl, now });
-    if (!running || suspended || closed) return;
-    tryCalibrate(result);
-    if (result.ok) {
-      cmdPollFailures = 0;
-      const rows = Array.isArray(result.data) ? result.data : [];
-      const secret = typeof opts.getRemoteSecret === 'function' ? opts.getRemoteSecret() : '';
-      const reconciled = reconcileRemoteCommands({
-        cmdRows: rows,
-        syncMeta: sync_getSyncMeta(),
-        roomCode,
-        remoteSecret: secret,
-        nowMs: now(),
-        hostOffsetMs: Number.isFinite(clockOffsetMs) ? clockOffsetMs : null,
-        executeCommand: typeof opts.executeRemoteCommand === 'function' ? opts.executeRemoteCommand : null,
-      });
-      if (reconciled.changed) {
-        if (typeof opts.setSyncMeta === 'function') {
-          try { opts.setSyncMeta(reconciled.syncMeta); } catch { /* ignore */ }
-        }
-        if (reconciled.presenceUpdated && typeof opts.onRemotePresence === 'function') {
-          try { opts.onRemotePresence(reconciled.syncMeta, reconciled); } catch { /* ignore */ }
-        }
-        hostPushNow();
-      }
-      if (typeof opts.onCommandsProcessed === 'function') {
-        try { opts.onCommandsProcessed(reconciled); } catch { /* ignore */ }
-      }
-    } else {
-      cmdPollFailures += 1;
-      emitStatus({
-        connected: false,
-        state: 'retrying',
-        lastError: result.error || 'cmd-poll-failed',
-        retryDelayMs: Math.min(12000, 3000 * 2 ** (cmdPollFailures - 1)),
-      });
-    }
-    scheduleHostCmdPoll();
   }
 
   async function claimRoom(maxAttempts = 5) {
@@ -2361,7 +2368,6 @@ export function createSyncController(opts = {}) {
       claimHostTab();
       hostPushNow();
       scheduleHostJoinPoll();
-      scheduleHostCmdPoll();
       scheduleHostHeartbeat();
       hostPollCommands();
       if (typeof opts.onStarted === 'function') {
