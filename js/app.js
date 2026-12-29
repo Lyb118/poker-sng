@@ -65,6 +65,9 @@ const el = {
   firstPrize: qs('#firstPrize'),
   secondPrize: qs('#secondPrize'),
   fundValue: qs('#fundValue'),
+  firstPrizeLabel: qs('#firstPrizeLabel'),
+  secondPrizeLabel: qs('#secondPrizeLabel'),
+  fundPrizeLabel: qs('#fundPrizeLabel'),
   quickLog: qs('#quickLog'),
   panelsShell: qs('#panelsShell'),
   panelBackdrop: qs('#panelBackdrop'),
@@ -91,6 +94,8 @@ const el = {
   modeBTab: qs('#modeBTab'),
   modeABody: qs('#modeABody'),
   modeBBody: qs('#modeBBody'),
+  modeADesc: qs('#modeADesc'),
+  modeBDesc: qs('#modeBDesc'),
   modeAStatus: qs('#modeAStatus'),
   btnSettleA: qs('#btnSettleA'),
   resultA: qs('#resultA'),
@@ -307,13 +312,19 @@ function goToStage(index, { start = false, announce = false } = {}) {
   if (announce) announceStage(index);
 }
 
+function breakDetail(entry) {
+  return entry && entry.afterLevel === 4
+    ? '换码（回收 100 换 500）· 重买截止'
+    : '换码（回收 500 换 1000）';
+}
+
 function announceStage(index) {
   const entry = BLIND_LEVELS[index];
   if (!entry) return;
   if (entry.isBreak) {
     audio.breakBell();
     audio.speak(`进入${entry.breakName}，请换码`);
-    showBanner(entry.breakName, `${entry.minutes} 分钟 · 换码 / 重买截止`, 'break');
+    showBanner(entry.breakName, `${entry.minutes} 分钟 · ${breakDetail(entry)}`, 'break');
   } else {
     audio.levelUpBell();
     audio.speak(`升盲：第 ${entry.level} 级，小盲 ${entry.sb}，大盲 ${entry.bb}`);
@@ -417,14 +428,14 @@ function renderStage() {
   el.stageTitle.textContent = desc.title;
   el.levelMeta.textContent = entry
     ? entry.isBreak
-      ? `${entry.minutes} 分钟 · 换码 / 重买截止`
+      ? `${entry.minutes} 分钟 · ${breakDetail(entry)}`
       : `${entry.minutes} 分钟 · 无前注`
     : '';
 
   if (entry && !entry.isBreak) {
     el.sbValue.textContent = entry.sb.toLocaleString();
     el.bbValue.textContent = entry.bb.toLocaleString();
-    el.blindUnit.textContent = '单位：元 · 全程无前注';
+    el.blindUnit.textContent = '单位：筹码 · 全程无前注';
   } else {
     el.sbValue.textContent = '—';
     el.bbValue.textContent = '—';
@@ -435,7 +446,7 @@ function renderStage() {
   if (next) {
     const nd = describeStructureEntry(next);
     el.nextTitle.textContent = next.isBreak ? nd.title : `${nd.title} · ${formatBlinds(next.sb, next.bb)}`;
-    el.nextDetail.textContent = `${next.minutes} 分钟${next.isBreak ? ' · 换码/重买截止' : ''}`;
+    el.nextDetail.textContent = `${next.minutes} 分钟${next.isBreak ? ` · ${breakDetail(next)}` : ''}`;
   } else {
     el.nextTitle.textContent = '已到最后一级';
     el.nextDetail.textContent = '';
@@ -462,8 +473,36 @@ function renderRebuyNote() {
   }
 }
 
+function formatSplitPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0%';
+  return `${Math.round(num * 100) / 100}%`;
+}
+
+function renderPrizeCopy() {
+  const settings = store.getState().settings;
+  const split = settings.prizeSplit;
+  const firstPct = formatSplitPercent(split.first);
+  const secondPct = formatSplitPercent(split.second);
+  const fundPct = formatSplitPercent(split.fund);
+  const restPct = formatSplitPercent(Math.max(0, 100 - (Number(split.fund) || 0)));
+  const rebuyToFund = Boolean(settings.rebuyToFund);
+
+  el.firstPrizeLabel.textContent = `冠军 ${firstPct}`;
+  el.secondPrizeLabel.textContent = `亚军 ${secondPct}`;
+  el.fundPrizeLabel.textContent = rebuyToFund ? `聚餐基金 ${fundPct}+重买` : `聚餐基金 ${fundPct}`;
+
+  el.modeADesc.innerHTML = rebuyToFund
+    ? `免数筹码：初始买入按 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 拆分，重买款 100% 进聚餐基金，自动计算每人净盈亏并给出统一向局主收付的指引。`
+    : `免数筹码：按总买入的 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。`;
+  el.modeBDesc.innerHTML = rebuyToFund
+    ? `提前收摊：填写场上玩家各自剩余筹码，初始买入先锁定 <strong>${fundPct} 聚餐基金</strong>，重买款 100% 进聚餐基金，初始买入剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`
+    : `提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>${fundPct} 聚餐基金</strong>，剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`;
+}
+
 function renderBoards() {
   const state = store.getState();
+  renderPrizeCopy();
   const alive = state.players.filter((p) => !p.eliminated);
   const totalRebuys = state.players.reduce((sum, p) => sum + (p.rebuys || 0), 0);
   const aliveCount = alive.length;
@@ -608,11 +647,10 @@ function renderRules() {
 }
 
 function handCardSvg(hand) {
-  const suits = ['♠', '♥', '♦', '♣'];
   const suitColors = { '♠': '#1c1c1c', '♣': '#1c1c1c', '♥': '#c0392b', '♦': '#c0392b' };
   let cards = '';
   hand.ranks.forEach((rank, i) => {
-    const suit = hand.suit === 'mixed' ? suits[i % suits.length] : hand.suit;
+    const suit = hand.suits[i];
     const color = suitColors[suit] || '#1c1c1c';
     const x = i * 58 + 6;
     const rankSize = rank === '10' ? 15 : 20;
@@ -632,7 +670,7 @@ function renderBlindTable() {
   tbody.innerHTML = BLIND_LEVELS.map((entry, i) => {
     const current = i === state.timer.index;
     if (entry.isBreak) {
-      const note = entry.afterLevel === 4 ? '8m 截止重买 + 回收 100 换 500' : '5m 回收 500 换 1000';
+      const note = breakDetail(entry);
       return `<tr class="break-row${current ? ' current' : ''}"><td>—</td><td>${entry.minutes} 分钟</td><td colspan="2">${escapeHtml(entry.breakName)}</td><td>${note}</td></tr>`;
     }
     const note = entry.level === 4 ? '剩 5 分钟重买截止预警' : '';
@@ -648,6 +686,31 @@ function renderAll() {
   updateToggleButton();
 }
 
+function hasEditableFocus(container) {
+  const active = document.activeElement;
+  if (!active || !container) return false;
+  return container.contains(active) && isTyping(active);
+}
+
+function isSettlePanelOpen() {
+  const panel = document.querySelector('#panelsShell .panel[data-panel="settle"]');
+  if (!panel || !panel.classList.contains('is-active')) return false;
+  return el.panelsShell.classList.contains('open') || document.body.dataset.tab === 'settle';
+}
+
+function syncUiFromStore() {
+  const preserveStackInput = hasEditableFocus(el.stackInputs);
+  const preserveSettingsInput = hasEditableFocus(el.settingsModal);
+  renderTopBar();
+  renderStage();
+  renderBoards();
+  if (!preserveSettingsInput) renderSeats();
+  updateToggleButton();
+  if (isSettlePanelOpen()) {
+    renderSettlePanel({ preserveStackInputs: preserveStackInput || preserveSettingsInput });
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 结算                                                                  */
 /* ------------------------------------------------------------------ */
@@ -659,9 +722,9 @@ function setSettleMode(mode) {
   if (mode === 'B') renderStackInputs();
 }
 
-function renderSettlePanel() {
+function renderSettlePanel({ preserveStackInputs = false } = {}) {
   renderHostSelect();
-  if (!el.modeBBody.hidden) renderStackInputs();
+  if (!el.modeBBody.hidden && !preserveStackInputs) renderStackInputs();
 }
 
 function renderStackInputs() {
@@ -877,7 +940,7 @@ function askConfirm(title, message, onOk) {
 function openPanel(name) {
   el.panelsShell.classList.add('open');
   el.panelsShell.setAttribute('aria-hidden', 'false');
-  document.querySelectorAll('.panel').forEach((panel) => {
+  document.querySelectorAll('#panelsShell .panel').forEach((panel) => {
     panel.classList.toggle('is-active', panel.dataset.panel === name);
   });
   if (name === 'settle') renderSettlePanel();
@@ -893,6 +956,7 @@ function closePanel() {
 function activateTab(tab) {
   document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === tab));
   document.body.dataset.tab = tab;
+  document.querySelectorAll('#panelsShell .panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === tab));
   if (tab === 'settle') renderSettlePanel();
   if (tab === 'seats') renderSeats();
   if (tab === 'rules') renderRules();
@@ -983,8 +1047,13 @@ function bindEvents() {
   });
   el.btnUndo.addEventListener('click', () => {
     const res = store.undo();
-    if (!res.ok) showToast(res.error, 'error');
-    else showToast(`已撤销：${res.label}`);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    makeTimer();
+    renderAll();
+    showToast(`已撤销：${res.label}`);
   });
   el.btnResetTournament.addEventListener('click', () => {
     askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
@@ -1100,9 +1169,10 @@ function registerServiceWorker() {
 /* 启动                                                                  */
 /* ------------------------------------------------------------------ */
 function init() {
+  makeTimer();
+  store.subscribe(syncUiFromStore);
   renderRules();
   renderAll();
-  makeTimer();
   bindEvents();
   registerServiceWorker();
 }

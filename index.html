@@ -37,7 +37,7 @@
     </header>
 
     <main class="main">
-      <section class="timer-panel panel is-active" id="timerPanel" aria-label="比赛计时">
+      <section class="timer-panel" id="timerPanel" aria-label="比赛计时">
         <div class="timer-head">
           <div>
             <p class="kicker" id="stageKicker">当前级别</p>
@@ -71,7 +71,7 @@
           </div>
           <div class="blind-note">
             <span class="dot emerald" aria-hidden="true"></span>
-            <span id="blindUnit">单位：元 · 全程无前注</span>
+            <span id="blindUnit">单位：筹码 · 全程无前注</span>
           </div>
         </div>
 
@@ -105,9 +105,9 @@
             <h3>奖金池</h3>
             <div class="board-grid four">
               <div><span class="metric-label">总池</span><strong class="metric gold num" id="poolValue">0</strong></div>
-              <div><span class="metric-label">冠军 50%</span><strong class="metric num" id="firstPrize">0</strong></div>
-              <div><span class="metric-label">亚军 20%</span><strong class="metric num" id="secondPrize">0</strong></div>
-              <div><span class="metric-label">聚餐基金 30%</span><strong class="metric emerald num" id="fundValue">0</strong></div>
+              <div><span class="metric-label" id="firstPrizeLabel">冠军</span><strong class="metric num" id="firstPrize">0</strong></div>
+              <div><span class="metric-label" id="secondPrizeLabel">亚军</span><strong class="metric num" id="secondPrize">0</strong></div>
+              <div><span class="metric-label" id="fundPrizeLabel">聚餐基金</span><strong class="metric emerald num" id="fundValue">0</strong></div>
             </div>
           </article>
         </div>
@@ -210,14 +210,14 @@
             </div>
 
             <div class="mode-body" id="modeABody">
-              <p class="mode-desc">免数筹码：按总买入的 <strong>冠军 50% / 亚军 20% / 聚餐基金 30%</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
+              <p class="mode-desc" id="modeADesc">免数筹码：按当前奖金比例自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
               <p class="status-line" id="modeAStatus"></p>
               <button class="btn primary" id="btnSettleA" type="button">生成结算单与微信战报</button>
               <div id="resultA" class="result-area"></div>
             </div>
 
             <div class="mode-body" id="modeBBody" hidden>
-              <p class="mode-desc">提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>30% 聚餐基金</strong>，剩余 70% 按 Chip Chop 或 ICM 公平估值分配。</p>
+              <p class="mode-desc" id="modeBDesc">提前收摊：填写场上玩家各自剩余筹码，先按当前比例锁定聚餐基金，剩余按 Chip Chop 或 ICM 公平估值分配。</p>
               <div class="method-toggle" role="group" aria-label="分配方式">
                 <label><input type="radio" name="settleMethod" value="chip" checked /> 筹码占比 Chip Chop</label>
                 <label><input type="radio" name="settleMethod" value="icm" /> ICM 公平估值</label>
@@ -274,13 +274,13 @@
           <input id="setDefaultSeats" type="number" min="2" max="10" step="1" inputmode="numeric" />
         </label>
         <label class="field">冠军比例 %
-          <input id="setSplitFirst" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitFirst" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <label class="field">亚军比例 %
-          <input id="setSplitSecond" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitSecond" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <label class="field">聚餐基金比例 %
-          <input id="setSplitFund" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitFund" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <p class="split-sum wide" id="splitSum">合计 100%</p>
         <label class="check wide"><input id="setRebuyToFund" type="checkbox" /> 重买款 100% 进聚餐基金（不放大冠亚军奖金）</label>

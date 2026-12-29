@@ -354,14 +354,16 @@ export function createStore({
         player.seat = seats[index];
       });
       state.players.sort((a, b) => a.seat - b.seat);
-      const draw = api.drawButton();
+      const draw = api.drawButton({ silent: true });
       log(`随机排座并抽首手按钮：${draw.positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
       emit();
       return { ok: true, draw };
     },
 
-    drawButton() {
+    drawButton(opts = {}) {
       if (state.players.length < 2) return { ok: false, error: '至少需要 2 名玩家' };
+      const silent = Boolean(opts && opts.silent);
+      if (!silent) pushUndo('重抽庄位');
       const ordered = [...state.players].sort((a, b) => a.seat - b.seat);
       const buttonIndex = Math.floor(random() * ordered.length);
       const button = ordered[buttonIndex];
@@ -375,6 +377,10 @@ export function createStore({
         state.positions.bb = ordered[(buttonIndex + 2) % ordered.length].id;
       }
       const positions = api.positionList();
+      if (!silent) {
+        log(`重抽庄位：${positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
+        emit();
+      }
       return { ok: true, positions, button: button.id };
     },
 

@@ -98,16 +98,16 @@ export const TABLE_RULES = Object.freeze([
 
 /** 10 级德州牌型（从大到小）。 */
 export const HAND_RANKINGS = Object.freeze([
-  { key: 'royal', name: '皇家同花顺', desc: '同花色的 10-J-Q-K-A，德州最大牌。', ranks: ['10', 'J', 'Q', 'K', 'A'], suit: '♠' },
-  { key: 'straight-flush', name: '同花顺', desc: '五张连续且同花，如 9-10-J-Q-K 黑桃。', ranks: ['9', '10', 'J', 'Q', 'K'], suit: '♥' },
-  { key: 'four', name: '四条', desc: '四张同点数，如四条 8。', ranks: ['8', '8', '8', '8', 'K'], suit: '♣' },
-  { key: 'full-house', name: '葫芦', desc: '三条 + 一对，如 7-7-7-Q-Q。', ranks: ['7', '7', '7', 'Q', 'Q'], suit: '♦' },
-  { key: 'flush', name: '同花', desc: '五张同花色但不连续。', ranks: ['2', '5', '8', 'J', 'A'], suit: '♠' },
-  { key: 'straight', name: '顺子', desc: '五张连续、花色混合。', ranks: ['4', '5', '6', '7', '8'], suit: 'mixed' },
-  { key: 'three', name: '三条', desc: '三张同点数，如三条 J。', ranks: ['J', 'J', 'J', '4', '9'], suit: '♥' },
-  { key: 'two-pair', name: '两对', desc: '两组对子，如 A-A 与 6-6。', ranks: ['A', 'A', '6', '6', '10'], suit: '♣' },
-  { key: 'one-pair', name: '一对', desc: '两张同点数，如一对 K。', ranks: ['K', 'K', '5', '8', 'J'], suit: '♦' },
-  { key: 'high-card', name: '高牌', desc: '无对子、无顺子、非同花，比最大单张。', ranks: ['A', 'J', '8', '5', '2'], suit: 'mixed' },
+  { key: 'royal', name: '皇家同花顺', desc: '同花色的 10-J-Q-K-A，德州最大牌。', ranks: ['10', 'J', 'Q', 'K', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight-flush', name: '同花顺', desc: '五张连续且同花，如 9-10-J-Q-K 黑桃。', ranks: ['9', '10', 'J', 'Q', 'K'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'four', name: '四条', desc: '四张同点数，如四条 8。', ranks: ['8', '8', '8', '8', 'K'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'full-house', name: '葫芦', desc: '三条 + 一对，如 7-7-7-Q-Q。', ranks: ['7', '7', '7', 'Q', 'Q'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'flush', name: '同花', desc: '五张同花色但不连续。', ranks: ['2', '5', '8', 'J', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight', name: '顺子', desc: '五张连续、花色混合。', ranks: ['4', '5', '6', '7', '8'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'three', name: '三条', desc: '三张同点数，如三条 J。', ranks: ['J', 'J', 'J', '4', '9'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'two-pair', name: '两对', desc: '两组对子，如 A-A 与 6-6。', ranks: ['A', 'A', '6', '6', '10'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'one-pair', name: '一对', desc: '两张同点数，如一对 K。', ranks: ['K', 'K', '5', '8', 'J'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'high-card', name: '高牌', desc: '无对子、无顺子、非同花，比最大单张。', ranks: ['A', 'J', '8', '5', '2'], suits: ['♠', '♥', '♦', '♣', '♠'] },
 ]);
 
 export function getStructureEntry(index) {
@@ -145,7 +145,9 @@ export function describeStructureEntry(entry) {
   if (entry.isBreak) {
     return {
       title: entry.breakName,
-      subtitle: `${entry.minutes} 分钟 · 换码 / 重买截止`,
+      subtitle: entry.afterLevel === 4
+        ? `${entry.minutes} 分钟 · 换码（回收 100 换 500）· 重买截止`
+        : `${entry.minutes} 分钟 · 换码（回收 500 换 1000）`,
       kind: 'break',
     };
   }

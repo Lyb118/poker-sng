@@ -582,7 +582,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   text-transform: uppercase;
 }
 
-.panel {
+#panelsShell .panel {
   display: none;
   min-height: 0;
   overflow-y: auto;
@@ -591,7 +591,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   scrollbar-color: rgba(245, 208, 118, 0.3) transparent;
 }
 
-.panel.is-active { display: block; }
+#panelsShell .panel.is-active { display: block; }
 
 .panel-titleline {
   display: flex;
@@ -1521,15 +1521,15 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
     display: block;
   }
 
-  .panel {
+  #panelsShell .panel {
     display: none;
     overflow: visible;
     padding: 8px 0 20px;
     min-height: calc(100dvh - 126px);
   }
 
-  .panel.is-active { display: block; }
-  body[data-tab="timer"] .panel { display: none !important; }
+  #panelsShell .panel.is-active { display: block; }
+  body[data-tab="timer"] #panelsShell .panel { display: none !important; }
 
   .panel-titleline h2 { font-size: 21px; }
   .panel-titleline { margin-bottom: 14px; }

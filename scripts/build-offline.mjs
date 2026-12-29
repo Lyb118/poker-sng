@@ -5,8 +5,9 @@
  * 用法：node scripts/build-offline.mjs
  *
  * 打包策略：按依赖顺序拼接 config/settlement/timer/audio/store/app 六个模块，
- * 去掉 import 与 export 关键字后放进单个 <script type="module">。本仓库所有
- * import 均为命名导入、export 均为行首内联导出，因此该转换是确定性的。
+ * 去掉 import 与 export 关键字后放进单个普通 <script> 的 IIFE 中，兼容
+ * file:// 与 WebView。本仓库所有 import 均为命名导入、export 均为行首内联导出，
+ * 因此该转换是确定性的。
  */
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -62,7 +63,7 @@ function main() {
   if (!scriptTag.test(html)) throw new Error('index.html 中未找到 app.js 模块引用');
   html = html.replace(
     scriptTag,
-    () => `<script type="module">\nwindow.__OFFLINE_SINGLE__ = true;\n${bundle}\n</script>`,
+    () => `<script>\n(function(){\n'use strict';\nwindow.__OFFLINE_SINGLE__ = true;\n${bundle}\n})();\n</script>`,
   );
 
   // 3) 单文件不需要外部 manifest（离线单文件独立运行）

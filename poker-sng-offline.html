@@ -591,7 +591,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   text-transform: uppercase;
 }
 
-.panel {
+#panelsShell .panel {
   display: none;
   min-height: 0;
   overflow-y: auto;
@@ -600,7 +600,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   scrollbar-color: rgba(245, 208, 118, 0.3) transparent;
 }
 
-.panel.is-active { display: block; }
+#panelsShell .panel.is-active { display: block; }
 
 .panel-titleline {
   display: flex;
@@ -1530,15 +1530,15 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
     display: block;
   }
 
-  .panel {
+  #panelsShell .panel {
     display: none;
     overflow: visible;
     padding: 8px 0 20px;
     min-height: calc(100dvh - 126px);
   }
 
-  .panel.is-active { display: block; }
-  body[data-tab="timer"] .panel { display: none !important; }
+  #panelsShell .panel.is-active { display: block; }
+  body[data-tab="timer"] #panelsShell .panel { display: none !important; }
 
   .panel-titleline h2 { font-size: 21px; }
   .panel-titleline { margin-bottom: 14px; }
@@ -1625,7 +1625,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
     </header>
 
     <main class="main">
-      <section class="timer-panel panel is-active" id="timerPanel" aria-label="比赛计时">
+      <section class="timer-panel" id="timerPanel" aria-label="比赛计时">
         <div class="timer-head">
           <div>
             <p class="kicker" id="stageKicker">当前级别</p>
@@ -1659,7 +1659,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
           </div>
           <div class="blind-note">
             <span class="dot emerald" aria-hidden="true"></span>
-            <span id="blindUnit">单位：元 · 全程无前注</span>
+            <span id="blindUnit">单位：筹码 · 全程无前注</span>
           </div>
         </div>
 
@@ -1693,9 +1693,9 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
             <h3>奖金池</h3>
             <div class="board-grid four">
               <div><span class="metric-label">总池</span><strong class="metric gold num" id="poolValue">0</strong></div>
-              <div><span class="metric-label">冠军 50%</span><strong class="metric num" id="firstPrize">0</strong></div>
-              <div><span class="metric-label">亚军 20%</span><strong class="metric num" id="secondPrize">0</strong></div>
-              <div><span class="metric-label">聚餐基金 30%</span><strong class="metric emerald num" id="fundValue">0</strong></div>
+              <div><span class="metric-label" id="firstPrizeLabel">冠军</span><strong class="metric num" id="firstPrize">0</strong></div>
+              <div><span class="metric-label" id="secondPrizeLabel">亚军</span><strong class="metric num" id="secondPrize">0</strong></div>
+              <div><span class="metric-label" id="fundPrizeLabel">聚餐基金</span><strong class="metric emerald num" id="fundValue">0</strong></div>
             </div>
           </article>
         </div>
@@ -1798,14 +1798,14 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
             </div>
 
             <div class="mode-body" id="modeABody">
-              <p class="mode-desc">免数筹码：按总买入的 <strong>冠军 50% / 亚军 20% / 聚餐基金 30%</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
+              <p class="mode-desc" id="modeADesc">免数筹码：按当前奖金比例自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
               <p class="status-line" id="modeAStatus"></p>
               <button class="btn primary" id="btnSettleA" type="button">生成结算单与微信战报</button>
               <div id="resultA" class="result-area"></div>
             </div>
 
             <div class="mode-body" id="modeBBody" hidden>
-              <p class="mode-desc">提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>30% 聚餐基金</strong>，剩余 70% 按 Chip Chop 或 ICM 公平估值分配。</p>
+              <p class="mode-desc" id="modeBDesc">提前收摊：填写场上玩家各自剩余筹码，先按当前比例锁定聚餐基金，剩余按 Chip Chop 或 ICM 公平估值分配。</p>
               <div class="method-toggle" role="group" aria-label="分配方式">
                 <label><input type="radio" name="settleMethod" value="chip" checked /> 筹码占比 Chip Chop</label>
                 <label><input type="radio" name="settleMethod" value="icm" /> ICM 公平估值</label>
@@ -1862,13 +1862,13 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
           <input id="setDefaultSeats" type="number" min="2" max="10" step="1" inputmode="numeric" />
         </label>
         <label class="field">冠军比例 %
-          <input id="setSplitFirst" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitFirst" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <label class="field">亚军比例 %
-          <input id="setSplitSecond" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitSecond" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <label class="field">聚餐基金比例 %
-          <input id="setSplitFund" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+          <input id="setSplitFund" type="number" min="0" max="100" step="0.01" inputmode="decimal" />
         </label>
         <p class="split-sum wide" id="splitSum">合计 100%</p>
         <label class="check wide"><input id="setRebuyToFund" type="checkbox" /> 重买款 100% 进聚餐基金（不放大冠亚军奖金）</label>
@@ -1899,7 +1899,9 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
     </div>
   </div>
 
-  <script type="module">
+  <script>
+(function(){
+'use strict';
 window.__OFFLINE_SINGLE__ = true;
 /* ==== js/config.js ==== */
 /**
@@ -2002,16 +2004,16 @@ const TABLE_RULES = Object.freeze([
 
 /** 10 级德州牌型（从大到小）。 */
 const HAND_RANKINGS = Object.freeze([
-  { key: 'royal', name: '皇家同花顺', desc: '同花色的 10-J-Q-K-A，德州最大牌。', ranks: ['10', 'J', 'Q', 'K', 'A'], suit: '♠' },
-  { key: 'straight-flush', name: '同花顺', desc: '五张连续且同花，如 9-10-J-Q-K 黑桃。', ranks: ['9', '10', 'J', 'Q', 'K'], suit: '♥' },
-  { key: 'four', name: '四条', desc: '四张同点数，如四条 8。', ranks: ['8', '8', '8', '8', 'K'], suit: '♣' },
-  { key: 'full-house', name: '葫芦', desc: '三条 + 一对，如 7-7-7-Q-Q。', ranks: ['7', '7', '7', 'Q', 'Q'], suit: '♦' },
-  { key: 'flush', name: '同花', desc: '五张同花色但不连续。', ranks: ['2', '5', '8', 'J', 'A'], suit: '♠' },
-  { key: 'straight', name: '顺子', desc: '五张连续、花色混合。', ranks: ['4', '5', '6', '7', '8'], suit: 'mixed' },
-  { key: 'three', name: '三条', desc: '三张同点数，如三条 J。', ranks: ['J', 'J', 'J', '4', '9'], suit: '♥' },
-  { key: 'two-pair', name: '两对', desc: '两组对子，如 A-A 与 6-6。', ranks: ['A', 'A', '6', '6', '10'], suit: '♣' },
-  { key: 'one-pair', name: '一对', desc: '两张同点数，如一对 K。', ranks: ['K', 'K', '5', '8', 'J'], suit: '♦' },
-  { key: 'high-card', name: '高牌', desc: '无对子、无顺子、非同花，比最大单张。', ranks: ['A', 'J', '8', '5', '2'], suit: 'mixed' },
+  { key: 'royal', name: '皇家同花顺', desc: '同花色的 10-J-Q-K-A，德州最大牌。', ranks: ['10', 'J', 'Q', 'K', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight-flush', name: '同花顺', desc: '五张连续且同花，如 9-10-J-Q-K 黑桃。', ranks: ['9', '10', 'J', 'Q', 'K'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'four', name: '四条', desc: '四张同点数，如四条 8。', ranks: ['8', '8', '8', '8', 'K'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'full-house', name: '葫芦', desc: '三条 + 一对，如 7-7-7-Q-Q。', ranks: ['7', '7', '7', 'Q', 'Q'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'flush', name: '同花', desc: '五张同花色但不连续。', ranks: ['2', '5', '8', 'J', 'A'], suits: ['♠', '♠', '♠', '♠', '♠'] },
+  { key: 'straight', name: '顺子', desc: '五张连续、花色混合。', ranks: ['4', '5', '6', '7', '8'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'three', name: '三条', desc: '三张同点数，如三条 J。', ranks: ['J', 'J', 'J', '4', '9'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'two-pair', name: '两对', desc: '两组对子，如 A-A 与 6-6。', ranks: ['A', 'A', '6', '6', '10'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'one-pair', name: '一对', desc: '两张同点数，如一对 K。', ranks: ['K', 'K', '5', '8', 'J'], suits: ['♠', '♥', '♦', '♣', '♠'] },
+  { key: 'high-card', name: '高牌', desc: '无对子、无顺子、非同花，比最大单张。', ranks: ['A', 'J', '8', '5', '2'], suits: ['♠', '♥', '♦', '♣', '♠'] },
 ]);
 
 function getStructureEntry(index) {
@@ -2049,7 +2051,9 @@ function describeStructureEntry(entry) {
   if (entry.isBreak) {
     return {
       title: entry.breakName,
-      subtitle: `${entry.minutes} 分钟 · 换码 / 重买截止`,
+      subtitle: entry.afterLevel === 4
+        ? `${entry.minutes} 分钟 · 换码（回收 100 换 500）· 重买截止`
+        : `${entry.minutes} 分钟 · 换码（回收 500 换 1000）`,
       kind: 'break',
     };
   }
@@ -2392,6 +2396,9 @@ function settleModeB({
   });
   if (new Set(field.map((item) => item.id)).size !== field.length) {
     throw new Error('场上玩家重复');
+  }
+  if (field.filter((item) => item.stack > 0).length < 2) {
+    throw new Error('至少需要 2 名玩家剩余筹码大于 0 才可使用提前收摊；若仅剩 1 人有筹码，请切回「标准完赛（模式 A）」结算冠亚军');
   }
 
   const financials = computeFinancials({ players, buyIn, prizeSplit, rebuyToFund });
@@ -3275,14 +3282,16 @@ function createStore({
         player.seat = seats[index];
       });
       state.players.sort((a, b) => a.seat - b.seat);
-      const draw = api.drawButton();
+      const draw = api.drawButton({ silent: true });
       log(`随机排座并抽首手按钮：${draw.positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
       emit();
       return { ok: true, draw };
     },
 
-    drawButton() {
+    drawButton(opts = {}) {
       if (state.players.length < 2) return { ok: false, error: '至少需要 2 名玩家' };
+      const silent = Boolean(opts && opts.silent);
+      if (!silent) pushUndo('重抽庄位');
       const ordered = [...state.players].sort((a, b) => a.seat - b.seat);
       const buttonIndex = Math.floor(random() * ordered.length);
       const button = ordered[buttonIndex];
@@ -3296,6 +3305,10 @@ function createStore({
         state.positions.bb = ordered[(buttonIndex + 2) % ordered.length].id;
       }
       const positions = api.positionList();
+      if (!silent) {
+        log(`重抽庄位：${positions.map((item) => `${item.label} ${item.name}`).join(' / ')}`);
+        emit();
+      }
       return { ok: true, positions, button: button.id };
     },
 
@@ -3506,6 +3519,9 @@ const el = {
   firstPrize: qs('#firstPrize'),
   secondPrize: qs('#secondPrize'),
   fundValue: qs('#fundValue'),
+  firstPrizeLabel: qs('#firstPrizeLabel'),
+  secondPrizeLabel: qs('#secondPrizeLabel'),
+  fundPrizeLabel: qs('#fundPrizeLabel'),
   quickLog: qs('#quickLog'),
   panelsShell: qs('#panelsShell'),
   panelBackdrop: qs('#panelBackdrop'),
@@ -3532,6 +3548,8 @@ const el = {
   modeBTab: qs('#modeBTab'),
   modeABody: qs('#modeABody'),
   modeBBody: qs('#modeBBody'),
+  modeADesc: qs('#modeADesc'),
+  modeBDesc: qs('#modeBDesc'),
   modeAStatus: qs('#modeAStatus'),
   btnSettleA: qs('#btnSettleA'),
   resultA: qs('#resultA'),
@@ -3748,13 +3766,19 @@ function goToStage(index, { start = false, announce = false } = {}) {
   if (announce) announceStage(index);
 }
 
+function breakDetail(entry) {
+  return entry && entry.afterLevel === 4
+    ? '换码（回收 100 换 500）· 重买截止'
+    : '换码（回收 500 换 1000）';
+}
+
 function announceStage(index) {
   const entry = BLIND_LEVELS[index];
   if (!entry) return;
   if (entry.isBreak) {
     audio.breakBell();
     audio.speak(`进入${entry.breakName}，请换码`);
-    showBanner(entry.breakName, `${entry.minutes} 分钟 · 换码 / 重买截止`, 'break');
+    showBanner(entry.breakName, `${entry.minutes} 分钟 · ${breakDetail(entry)}`, 'break');
   } else {
     audio.levelUpBell();
     audio.speak(`升盲：第 ${entry.level} 级，小盲 ${entry.sb}，大盲 ${entry.bb}`);
@@ -3858,14 +3882,14 @@ function renderStage() {
   el.stageTitle.textContent = desc.title;
   el.levelMeta.textContent = entry
     ? entry.isBreak
-      ? `${entry.minutes} 分钟 · 换码 / 重买截止`
+      ? `${entry.minutes} 分钟 · ${breakDetail(entry)}`
       : `${entry.minutes} 分钟 · 无前注`
     : '';
 
   if (entry && !entry.isBreak) {
     el.sbValue.textContent = entry.sb.toLocaleString();
     el.bbValue.textContent = entry.bb.toLocaleString();
-    el.blindUnit.textContent = '单位：元 · 全程无前注';
+    el.blindUnit.textContent = '单位：筹码 · 全程无前注';
   } else {
     el.sbValue.textContent = '—';
     el.bbValue.textContent = '—';
@@ -3876,7 +3900,7 @@ function renderStage() {
   if (next) {
     const nd = describeStructureEntry(next);
     el.nextTitle.textContent = next.isBreak ? nd.title : `${nd.title} · ${formatBlinds(next.sb, next.bb)}`;
-    el.nextDetail.textContent = `${next.minutes} 分钟${next.isBreak ? ' · 换码/重买截止' : ''}`;
+    el.nextDetail.textContent = `${next.minutes} 分钟${next.isBreak ? ` · ${breakDetail(next)}` : ''}`;
   } else {
     el.nextTitle.textContent = '已到最后一级';
     el.nextDetail.textContent = '';
@@ -3903,8 +3927,36 @@ function renderRebuyNote() {
   }
 }
 
+function formatSplitPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0%';
+  return `${Math.round(num * 100) / 100}%`;
+}
+
+function renderPrizeCopy() {
+  const settings = store.getState().settings;
+  const split = settings.prizeSplit;
+  const firstPct = formatSplitPercent(split.first);
+  const secondPct = formatSplitPercent(split.second);
+  const fundPct = formatSplitPercent(split.fund);
+  const restPct = formatSplitPercent(Math.max(0, 100 - (Number(split.fund) || 0)));
+  const rebuyToFund = Boolean(settings.rebuyToFund);
+
+  el.firstPrizeLabel.textContent = `冠军 ${firstPct}`;
+  el.secondPrizeLabel.textContent = `亚军 ${secondPct}`;
+  el.fundPrizeLabel.textContent = rebuyToFund ? `聚餐基金 ${fundPct}+重买` : `聚餐基金 ${fundPct}`;
+
+  el.modeADesc.innerHTML = rebuyToFund
+    ? `免数筹码：初始买入按 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 拆分，重买款 100% 进聚餐基金，自动计算每人净盈亏并给出统一向局主收付的指引。`
+    : `免数筹码：按总买入的 <strong>冠军 ${firstPct} / 亚军 ${secondPct} / 聚餐基金 ${fundPct}</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。`;
+  el.modeBDesc.innerHTML = rebuyToFund
+    ? `提前收摊：填写场上玩家各自剩余筹码，初始买入先锁定 <strong>${fundPct} 聚餐基金</strong>，重买款 100% 进聚餐基金，初始买入剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`
+    : `提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>${fundPct} 聚餐基金</strong>，剩余 ${restPct} 按 Chip Chop 或 ICM 公平估值分配。`;
+}
+
 function renderBoards() {
   const state = store.getState();
+  renderPrizeCopy();
   const alive = state.players.filter((p) => !p.eliminated);
   const totalRebuys = state.players.reduce((sum, p) => sum + (p.rebuys || 0), 0);
   const aliveCount = alive.length;
@@ -4049,11 +4101,10 @@ function renderRules() {
 }
 
 function handCardSvg(hand) {
-  const suits = ['♠', '♥', '♦', '♣'];
   const suitColors = { '♠': '#1c1c1c', '♣': '#1c1c1c', '♥': '#c0392b', '♦': '#c0392b' };
   let cards = '';
   hand.ranks.forEach((rank, i) => {
-    const suit = hand.suit === 'mixed' ? suits[i % suits.length] : hand.suit;
+    const suit = hand.suits[i];
     const color = suitColors[suit] || '#1c1c1c';
     const x = i * 58 + 6;
     const rankSize = rank === '10' ? 15 : 20;
@@ -4073,7 +4124,7 @@ function renderBlindTable() {
   tbody.innerHTML = BLIND_LEVELS.map((entry, i) => {
     const current = i === state.timer.index;
     if (entry.isBreak) {
-      const note = entry.afterLevel === 4 ? '8m 截止重买 + 回收 100 换 500' : '5m 回收 500 换 1000';
+      const note = breakDetail(entry);
       return `<tr class="break-row${current ? ' current' : ''}"><td>—</td><td>${entry.minutes} 分钟</td><td colspan="2">${escapeHtml(entry.breakName)}</td><td>${note}</td></tr>`;
     }
     const note = entry.level === 4 ? '剩 5 分钟重买截止预警' : '';
@@ -4089,6 +4140,31 @@ function renderAll() {
   updateToggleButton();
 }
 
+function hasEditableFocus(container) {
+  const active = document.activeElement;
+  if (!active || !container) return false;
+  return container.contains(active) && isTyping(active);
+}
+
+function isSettlePanelOpen() {
+  const panel = document.querySelector('#panelsShell .panel[data-panel="settle"]');
+  if (!panel || !panel.classList.contains('is-active')) return false;
+  return el.panelsShell.classList.contains('open') || document.body.dataset.tab === 'settle';
+}
+
+function syncUiFromStore() {
+  const preserveStackInput = hasEditableFocus(el.stackInputs);
+  const preserveSettingsInput = hasEditableFocus(el.settingsModal);
+  renderTopBar();
+  renderStage();
+  renderBoards();
+  if (!preserveSettingsInput) renderSeats();
+  updateToggleButton();
+  if (isSettlePanelOpen()) {
+    renderSettlePanel({ preserveStackInputs: preserveStackInput || preserveSettingsInput });
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 结算                                                                  */
 /* ------------------------------------------------------------------ */
@@ -4100,9 +4176,9 @@ function setSettleMode(mode) {
   if (mode === 'B') renderStackInputs();
 }
 
-function renderSettlePanel() {
+function renderSettlePanel({ preserveStackInputs = false } = {}) {
   renderHostSelect();
-  if (!el.modeBBody.hidden) renderStackInputs();
+  if (!el.modeBBody.hidden && !preserveStackInputs) renderStackInputs();
 }
 
 function renderStackInputs() {
@@ -4318,7 +4394,7 @@ function askConfirm(title, message, onOk) {
 function openPanel(name) {
   el.panelsShell.classList.add('open');
   el.panelsShell.setAttribute('aria-hidden', 'false');
-  document.querySelectorAll('.panel').forEach((panel) => {
+  document.querySelectorAll('#panelsShell .panel').forEach((panel) => {
     panel.classList.toggle('is-active', panel.dataset.panel === name);
   });
   if (name === 'settle') renderSettlePanel();
@@ -4334,6 +4410,7 @@ function closePanel() {
 function activateTab(tab) {
   document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === tab));
   document.body.dataset.tab = tab;
+  document.querySelectorAll('#panelsShell .panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === tab));
   if (tab === 'settle') renderSettlePanel();
   if (tab === 'seats') renderSeats();
   if (tab === 'rules') renderRules();
@@ -4424,8 +4501,13 @@ function bindEvents() {
   });
   el.btnUndo.addEventListener('click', () => {
     const res = store.undo();
-    if (!res.ok) showToast(res.error, 'error');
-    else showToast(`已撤销：${res.label}`);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    makeTimer();
+    renderAll();
+    showToast(`已撤销：${res.label}`);
   });
   el.btnResetTournament.addEventListener('click', () => {
     askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
@@ -4541,15 +4623,17 @@ function registerServiceWorker() {
 /* 启动                                                                  */
 /* ------------------------------------------------------------------ */
 function init() {
+  makeTimer();
+  store.subscribe(syncUiFromStore);
   renderRules();
   renderAll();
-  makeTimer();
   bindEvents();
   registerServiceWorker();
 }
 
 init();
 
+})();
 </script>
 </body>
 </html>

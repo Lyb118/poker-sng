@@ -278,6 +278,9 @@ export function settleModeB({
   if (new Set(field.map((item) => item.id)).size !== field.length) {
     throw new Error('场上玩家重复');
   }
+  if (field.filter((item) => item.stack > 0).length < 2) {
+    throw new Error('至少需要 2 名玩家剩余筹码大于 0 才可使用提前收摊；若仅剩 1 人有筹码，请切回「标准完赛（模式 A）」结算冠亚军');
+  }
 
   const financials = computeFinancials({ players, buyIn, prizeSplit, rebuyToFund });
   const knownIds = new Set(financials.players.map((player) => player.id));
