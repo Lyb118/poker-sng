@@ -11,33 +11,50 @@
 </head>
 <body data-tab="timer">
   <div class="app" id="app">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
-            <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
-            <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
-          </svg>
+    <div class="top-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
+              <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
+              <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
+            <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+          </div>
         </div>
-        <div class="brand-copy">
-          <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
-          <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+        <div class="top-status">
+          <span class="status-pill" id="statusPill">待开始</span>
+          <span class="top-hint">Space 启停</span>
         </div>
+        <nav class="top-actions" aria-label="功能入口">
+          <button class="icon-btn" id="btnRoom" type="button" title="扫码实时同步">📱 扫码加入</button>
+          <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
+          <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
+          <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
+          <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
+        </nav>
+      </header>
+      <div class="guest-bar" id="guestBar" hidden>
+        <span class="guest-bar-role" id="guestBarRoleWrap"><span class="guest-dot" aria-hidden="true"></span><span id="guestBarRoom">房间 ------</span> · <span id="guestBarRole">选手视角</span></span>
+        <span class="guest-bar-sync" id="guestBarSync">正在连接…</span>
+        <span class="guest-bar-actions">
+          <label class="guest-sound-toggle" title="仅本机提示音，默认静音">
+            <input type="checkbox" id="guestSoundToggle" /> 提示音
+          </label>
+          <button class="btn small" id="btnGuestExit" type="button">退出房间</button>
+        </span>
       </div>
-      <div class="top-status">
-        <span class="status-pill" id="statusPill">待开始</span>
-        <span class="top-hint">Space 启停</span>
-      </div>
-      <nav class="top-actions" aria-label="功能入口">
-        <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
-        <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
-        <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
-        <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
-      </nav>
-    </header>
+    </div>
 
     <main class="main">
       <section class="timer-panel" id="timerPanel" aria-label="比赛计时">
+        <div class="guest-quick-join" id="guestQuickJoinBar" hidden>
+          <span id="guestQuickJoinText">填个昵称即可入座，和全桌同步看赛况</span>
+          <button class="btn primary small" id="btnGuestQuickJoin" type="button">立即入座</button>
+        </div>
         <div class="timer-head">
           <div>
             <p class="kicker" id="stageKicker">当前级别</p>
@@ -133,6 +150,8 @@
               <span class="badge" id="playerCount">0 / 10 人</span>
             </div>
 
+            <div id="guestJoinCard" class="guest-join-card" hidden></div>
+
             <div class="tool-block">
               <form class="add-player" id="addPlayerForm">
                 <input id="playerName" type="text" maxlength="24" placeholder="输入玩家名，回车入座" autocomplete="off" />
@@ -203,6 +222,8 @@
                 <select id="hostSelect"></select>
               </label>
             </div>
+
+            <div id="guestSettleView" class="guest-settle-view" hidden></div>
 
             <div class="mode-tabs" role="tablist">
               <button class="mode-tab is-active" id="modeATab" type="button" data-mode="A">模式 A · 打完冠亚军</button>
@@ -308,6 +329,16 @@
         <button class="btn" type="button" data-close="confirmModal">取消</button>
         <button class="btn primary" id="confirmOk" type="button">确认</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal" id="roomModal" hidden>
+    <div class="modal-card room-card" id="roomModalCard" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
+      <div class="modal-head">
+        <h2 id="roomModalTitle">📱 扫码加入</h2>
+        <button class="modal-close" type="button" data-close="roomModal" aria-label="关闭">×</button>
+      </div>
+      <div id="roomModalBody"></div>
     </div>
   </div>
 

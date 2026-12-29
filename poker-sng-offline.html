@@ -96,6 +96,12 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   overflow: hidden;
 }
 
+.top-shell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 /* ---------- Top bar ---------- */
 .topbar {
   display: flex;
@@ -1415,6 +1421,199 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
 .confirm-card { width: min(440px, 94vw); }
 .confirm-card p { color: var(--muted); font-size: 13px; line-height: 1.8; }
 
+/* ---------- v2：扫码联机 / 观众只读视图 ---------- */
+#btnRoom { position: relative; }
+#btnRoom.is-live { border-color: rgba(71, 224, 160, 0.55); color: var(--emerald); }
+#btnRoom.is-live::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald);
+  vertical-align: middle;
+}
+
+.guest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px clamp(16px, 2.4vw, 32px);
+  border-bottom: 1px solid var(--line);
+  background: rgba(5, 19, 14, 0.96);
+  font-size: 12px;
+  color: var(--muted);
+}
+.guest-bar[hidden] { display: none; }
+.guest-bar-role { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); letter-spacing: 0.04em; }
+.guest-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald);
+  display: inline-block;
+  flex: none;
+}
+.guest-bar-role.is-offline .guest-dot { background: var(--amber); box-shadow: none; }
+.guest-bar-sync { color: var(--muted); }
+.guest-bar-actions { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.guest-sound-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.guest-sound-toggle input { accent-color: var(--gold-2); width: 14px; height: 14px; }
+
+.guest-quick-join {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: rgba(245, 208, 118, 0.06);
+  font-size: 13px;
+  color: var(--ink);
+}
+.guest-quick-join[hidden] { display: none; }
+
+.guest-join-card { margin-bottom: 12px; }
+.guest-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: rgba(7, 27, 20, 0.6);
+}
+.guest-identity.seated {
+  border-color: rgba(245, 208, 118, 0.5);
+  background: linear-gradient(160deg, rgba(245, 208, 118, 0.1), rgba(7, 27, 20, 0.72));
+}
+.guest-identity.is-kicked { border-color: rgba(255, 122, 107, 0.5); }
+.identity-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.identity-head strong { color: var(--gold); font-size: 17px; }
+.identity-title { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; }
+.guest-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.guest-form input {
+  flex: 1 1 150px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(3, 14, 10, 0.72);
+  padding: 9px 11px;
+  color: var(--ink);
+  outline: none;
+}
+.guest-form input:focus { border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 208, 118, 0.1); }
+.guest-hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.guest-hint.warn { color: var(--amber); }
+.guest-hint.bad { color: var(--coral); }
+
+.me-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #201607;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.seat-card.is-me {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(245, 208, 118, 0.45), 0 0 22px rgba(245, 208, 118, 0.16);
+}
+.seat-card.is-me::before { background: var(--gold); }
+.seat-source {
+  font-size: 10px;
+  color: var(--muted-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.guest-settle-view { display: flex; flex-direction: column; gap: 12px; }
+.guest-settle-view[hidden] { display: none; }
+.my-bill-card {
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  padding: 16px;
+  background:
+    radial-gradient(500px 200px at 50% 0%, rgba(245, 208, 118, 0.14), transparent 70%),
+    linear-gradient(160deg, rgba(14, 48, 36, 0.95), rgba(4, 16, 11, 0.98));
+}
+.my-bill-card h3 { color: var(--gold); font-size: 18px; margin-bottom: 10px; font-family: var(--font-serif); }
+.my-bill-sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.my-bill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.my-bill-grid .bill-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: rgba(3, 14, 10, 0.45); }
+.my-bill-grid .bill-label { display: block; font-size: 11px; color: var(--muted); letter-spacing: 0.06em; margin-bottom: 4px; }
+.my-bill-grid .bill-value { font-size: 20px; font-weight: 700; color: var(--ink); }
+.my-bill-grid .bill-value.pos { color: var(--emerald); }
+.my-bill-grid .bill-value.neg { color: var(--coral); }
+.my-bill-guide { border-top: 1px dashed var(--line); padding-top: 10px; font-size: 13px; line-height: 1.7; color: var(--ink); }
+.my-bill-guide strong { color: var(--gold); }
+.guest-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
+
+.room-card { width: min(640px, 96vw); }
+.room-card.qr-big { width: min(92vw, 820px); }
+.room-intro { color: var(--muted); font-size: 13px; line-height: 1.8; }
+.room-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.room-qr-layout { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.qr-box {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 10px;
+  width: min(260px, 72vw);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+}
+.qr-box svg { width: 100%; height: 100%; display: block; }
+.room-card.qr-big .qr-box { width: min(68vmin, 640px); }
+.room-code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.room-code { font-size: 30px; letter-spacing: 0.24em; color: var(--gold); font-family: var(--font-serif); font-weight: 700; }
+.room-link { word-break: break-all; font-size: 11px; color: var(--muted-2); text-align: center; }
+.room-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(3, 14, 10, 0.45);
+  font-size: 12px;
+}
+.room-sync { color: var(--muted); }
+.room-sync.ok { color: var(--emerald); }
+.room-sync.warn { color: var(--amber); }
+.room-sync.bad { color: var(--coral); }
+.room-toggle-line { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(3, 14, 10, 0.45); }
+.room-note { font-size: 11px; color: var(--muted-2); line-height: 1.6; }
+
+body[data-role="guest"] #btnRoom,
+body[data-role="guest"] #btnSettings,
+body[data-role="guest"] .controls,
+body[data-role="guest"] .timer-tools,
+body[data-role="guest"] #btnTestSound,
+body[data-role="guest"] #seatsPanel .tool-block,
+body[data-role="guest"] #seatsPanel .seat-toolbar,
+body[data-role="guest"] #settlePanel .host-select,
+body[data-role="guest"] #settlePanel .mode-tabs,
+body[data-role="guest"] #settlePanel .mode-body,
+body[data-role="guest"] #seatsPanel .seat-actions {
+  display: none !important;
+}
+
 /* ---------- Responsive: tablet ---------- */
 @media (max-width: 1180px) {
   .top-hint { display: none; }
@@ -1437,13 +1636,16 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   }
 
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 35;
+    position: static;
+    top: auto;
+    z-index: auto;
     min-height: 58px;
     padding: 8px 12px;
     gap: 8px;
   }
+  .top-shell { position: sticky; top: 0; z-index: 35; }
+  .guest-bar { padding: 6px 12px; font-size: 11px; }
+  .guest-bar-actions { gap: 8px; }
 
   .brand { gap: 8px; }
   .brand-mark { width: 36px; height: 36px; }
@@ -1454,6 +1656,7 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   .top-actions { gap: 5px; }
   .top-actions .icon-btn { display: none; padding: 8px 10px; }
   .top-actions #btnSettings { display: inline-flex; }
+  .top-actions #btnRoom { display: inline-flex; }
 
   .main { display: block; min-height: 0; overflow: visible; }
 
@@ -1551,6 +1754,8 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
   .settings-grid { grid-template-columns: 1fr; }
   .field.wide, .check.wide, .split-sum.wide, .settings-hint.wide, .settings-error.wide { grid-column: auto; }
 
+  .my-bill-grid { grid-template-columns: 1fr; }
+
   .mode-tabs { display: grid; grid-template-columns: 1fr; }
   .mode-tab { text-align: left; }
   .stack-inputs { grid-template-columns: 1fr; }
@@ -1599,33 +1804,50 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
 </head>
 <body data-tab="timer">
   <div class="app" id="app">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
-            <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
-            <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
-          </svg>
+    <div class="top-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
+              <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
+              <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
+            <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+          </div>
         </div>
-        <div class="brand-copy">
-          <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
-          <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+        <div class="top-status">
+          <span class="status-pill" id="statusPill">待开始</span>
+          <span class="top-hint">Space 启停</span>
         </div>
+        <nav class="top-actions" aria-label="功能入口">
+          <button class="icon-btn" id="btnRoom" type="button" title="扫码实时同步">📱 扫码加入</button>
+          <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
+          <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
+          <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
+          <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
+        </nav>
+      </header>
+      <div class="guest-bar" id="guestBar" hidden>
+        <span class="guest-bar-role" id="guestBarRoleWrap"><span class="guest-dot" aria-hidden="true"></span><span id="guestBarRoom">房间 ------</span> · <span id="guestBarRole">选手视角</span></span>
+        <span class="guest-bar-sync" id="guestBarSync">正在连接…</span>
+        <span class="guest-bar-actions">
+          <label class="guest-sound-toggle" title="仅本机提示音，默认静音">
+            <input type="checkbox" id="guestSoundToggle" /> 提示音
+          </label>
+          <button class="btn small" id="btnGuestExit" type="button">退出房间</button>
+        </span>
       </div>
-      <div class="top-status">
-        <span class="status-pill" id="statusPill">待开始</span>
-        <span class="top-hint">Space 启停</span>
-      </div>
-      <nav class="top-actions" aria-label="功能入口">
-        <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
-        <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
-        <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
-        <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
-      </nav>
-    </header>
+    </div>
 
     <main class="main">
       <section class="timer-panel" id="timerPanel" aria-label="比赛计时">
+        <div class="guest-quick-join" id="guestQuickJoinBar" hidden>
+          <span id="guestQuickJoinText">填个昵称即可入座，和全桌同步看赛况</span>
+          <button class="btn primary small" id="btnGuestQuickJoin" type="button">立即入座</button>
+        </div>
         <div class="timer-head">
           <div>
             <p class="kicker" id="stageKicker">当前级别</p>
@@ -1721,6 +1943,8 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
               <span class="badge" id="playerCount">0 / 10 人</span>
             </div>
 
+            <div id="guestJoinCard" class="guest-join-card" hidden></div>
+
             <div class="tool-block">
               <form class="add-player" id="addPlayerForm">
                 <input id="playerName" type="text" maxlength="24" placeholder="输入玩家名，回车入座" autocomplete="off" />
@@ -1791,6 +2015,8 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
                 <select id="hostSelect"></select>
               </label>
             </div>
+
+            <div id="guestSettleView" class="guest-settle-view" hidden></div>
 
             <div class="mode-tabs" role="tablist">
               <button class="mode-tab is-active" id="modeATab" type="button" data-mode="A">模式 A · 打完冠亚军</button>
@@ -1899,6 +2125,16 @@ h1, h2, h3, .stage-line h2, .clock, .blind-value, .metric, .brand-copy h1 {
     </div>
   </div>
 
+  <div class="modal" id="roomModal" hidden>
+    <div class="modal-card room-card" id="roomModalCard" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
+      <div class="modal-head">
+        <h2 id="roomModalTitle">📱 扫码加入</h2>
+        <button class="modal-close" type="button" data-close="roomModal" aria-label="关闭">×</button>
+      </div>
+      <div id="roomModalBody"></div>
+    </div>
+  </div>
+
   <script>
 (function(){
 'use strict';
@@ -1911,6 +2147,16 @@ window.__OFFLINE_SINGLE__ = true;
 
 const GAME_NAME = 'poker-sng';
 const STATE_VERSION = 3;
+
+/** 线上版入口（离线单文件扫码引导用）。 */
+const ONLINE_APP_URL = 'https://lyb118.github.io/poker-sng/';
+
+/**
+ * 云端同步复用现有 Supabase trip_sync 表（只读公开常量，不新建表）。
+ * 该实例使用新版 Publishable Key：请求头只传 apikey，绝不附带 Authorization。
+ */
+const SYNC_ENDPOINT = 'https://uotpadzmffpnxlqtjwdo.supabase.co/rest/v1/trip_sync';
+const SYNC_API_KEY = 'sb_publishable_210sb1VXE4ubXZb-0afQKw_pUMGLykh';
 
 const DEFAULT_TOURNAMENT_NAME = '朋友局 · 6 人 SNG';
 const DEFAULT_BUY_IN = 100;
@@ -2931,6 +3177,2142 @@ class AudioCue {
 }
 
 
+/* ==== js/qrcode.js ==== */
+/**
+ * 纯前端零依赖二维码引擎（ISO/IEC 18004）：
+ * - Byte 模式，Reed-Solomon GF(256) 纠错，默认 Level M，长串自动兜底 Level L
+ * - 自动适配 Version 1-6，8 种掩码惩罚分优选 + BCH(15,5) 格式信息
+ * - renderQrSvg 输出带 4 模块纯白静区（#ffffff）与纯黑模块（#000000）的矢量 SVG
+ *
+ * 注意：本模块会被 scripts/build-offline.mjs 拼进单文件 IIFE，
+ * 所有模块私有顶层常量/辅助函数统一使用 qr_ 前缀，禁止 export default / import * as。
+ */
+
+const qr_EC_INDICATOR = Object.freeze({ L: 1, M: 0, Q: 3, H: 2 });
+
+/** 每个版本 Level M / L 的分块参数（groups: [块数, 每块数据码字数]）。 */
+const qr_VERSION_SPECS = Object.freeze({
+  1: {
+    size: 21,
+    totalCodewords: 26,
+    levels: {
+      L: { ecCodewords: 7, groups: [[1, 19]] },
+      M: { ecCodewords: 10, groups: [[1, 16]] },
+    },
+  },
+  2: {
+    size: 25,
+    totalCodewords: 44,
+    levels: {
+      L: { ecCodewords: 10, groups: [[1, 34]] },
+      M: { ecCodewords: 16, groups: [[1, 28]] },
+    },
+  },
+  3: {
+    size: 29,
+    totalCodewords: 70,
+    levels: {
+      L: { ecCodewords: 15, groups: [[1, 55]] },
+      M: { ecCodewords: 26, groups: [[1, 44]] },
+    },
+  },
+  4: {
+    size: 33,
+    totalCodewords: 100,
+    levels: {
+      L: { ecCodewords: 20, groups: [[1, 80]] },
+      M: { ecCodewords: 18, groups: [[2, 32]] },
+    },
+  },
+  5: {
+    size: 37,
+    totalCodewords: 134,
+    levels: {
+      L: { ecCodewords: 26, groups: [[1, 108]] },
+      M: { ecCodewords: 24, groups: [[2, 43]] },
+    },
+  },
+  6: {
+    size: 41,
+    totalCodewords: 172,
+    levels: {
+      L: { ecCodewords: 18, groups: [[2, 68]] },
+      M: { ecCodewords: 16, groups: [[4, 27]] },
+    },
+  },
+});
+
+const qr_ALIGN_CENTERS = Object.freeze({
+  1: [],
+  2: [6, 18],
+  3: [6, 22],
+  4: [6, 26],
+  5: [6, 30],
+  6: [6, 34],
+});
+
+const qr_MAX_VERSION = 6;
+const qr_QUIET_ZONE = 4;
+
+/* -------------------- GF(256) 与 Reed-Solomon -------------------- */
+const qr_GF_EXP = new Array(512);
+const qr_GF_LOG = new Array(256);
+{
+  let qr_gfX = 1;
+  for (let qr_gfI = 0; qr_gfI < 255; qr_gfI += 1) {
+    qr_GF_EXP[qr_gfI] = qr_gfX;
+    qr_GF_LOG[qr_gfX] = qr_gfI;
+    qr_gfX <<= 1;
+    if (qr_gfX & 0x100) qr_gfX ^= 0x11d;
+  }
+  for (let qr_gfI = 255; qr_gfI < 512; qr_gfI += 1) {
+    qr_GF_EXP[qr_gfI] = qr_GF_EXP[qr_gfI - 255];
+  }
+}
+
+function qr_gfMul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return qr_GF_EXP[qr_GF_LOG[a] + qr_GF_LOG[b]];
+}
+
+function qr_rsGenerator(degree) {
+  let poly = [1];
+  for (let i = 0; i < degree; i += 1) {
+    const next = new Array(poly.length + 1).fill(0);
+    const factor = qr_GF_EXP[i];
+    for (let j = 0; j < poly.length; j += 1) {
+      next[j] ^= poly[j];
+      next[j + 1] ^= qr_gfMul(poly[j], factor);
+    }
+    poly = next;
+  }
+  return poly;
+}
+
+function qr_rsRemainder(data, ecCount) {
+  const gen = qr_rsGenerator(ecCount);
+  const rem = new Array(ecCount).fill(0);
+  for (let i = 0; i < data.length; i += 1) {
+    const factor = data[i] ^ rem[0];
+    rem.shift();
+    rem.push(0);
+    if (factor !== 0) {
+      for (let j = 0; j < ecCount; j += 1) {
+        rem[j] ^= qr_gfMul(gen[j + 1], factor);
+      }
+    }
+  }
+  return rem;
+}
+
+/* -------------------- 基础编码工具 -------------------- */
+function qr_toUtf8Bytes(text) {
+  if (typeof TextEncoder === 'function') {
+    return Array.from(new TextEncoder().encode(String(text ?? '')));
+  }
+  const str = unescape(encodeURIComponent(String(text ?? '')));
+  const out = [];
+  for (let i = 0; i < str.length; i += 1) out.push(str.charCodeAt(i) & 0xff);
+  return out;
+}
+
+function qr_pushBits(bits, value, length) {
+  for (let i = length - 1; i >= 0; i -= 1) {
+    bits.push((value >>> i) & 1);
+  }
+}
+
+function qr_dataCodewordCount(version, ecLevel) {
+  const spec = qr_VERSION_SPECS[version];
+  const level = spec?.levels?.[ecLevel];
+  if (!level) return -1;
+  return level.groups.reduce((sum, [count, dataLen]) => sum + count * dataLen, 0);
+}
+
+/** Byte 模式容量：4 位模式指示 + 8 位字符计数（Version 1-9）。 */
+function qr_byteCapacity(version, ecLevel) {
+  const dataCodewords = qr_dataCodewordCount(version, ecLevel);
+  if (dataCodewords <= 0) return 0;
+  return Math.floor((dataCodewords * 8 - 12) / 8);
+}
+
+function qr_pickVersion(byteLength, ecLevel) {
+  for (let version = 1; version <= qr_MAX_VERSION; version += 1) {
+    if (byteLength <= qr_byteCapacity(version, ecLevel)) return version;
+  }
+  return 0;
+}
+
+function qr_buildDataCodewords(bytes, version, ecLevel) {
+  const dataCount = qr_dataCodewordCount(version, ecLevel);
+  const capacityBits = dataCount * 8;
+  const bits = [];
+  qr_pushBits(bits, 0b0100, 4);
+  qr_pushBits(bits, bytes.length, 8);
+  for (const byte of bytes) qr_pushBits(bits, byte, 8);
+  const terminator = Math.min(4, Math.max(0, capacityBits - bits.length));
+  for (let i = 0; i < terminator; i += 1) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const codewords = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let byte = 0;
+    for (let j = 0; j < 8; j += 1) byte = (byte << 1) | bits[i + j];
+    codewords.push(byte);
+  }
+  const pad = [0xec, 0x11];
+  let padIndex = 0;
+  while (codewords.length < dataCount) {
+    codewords.push(pad[padIndex % 2]);
+    padIndex += 1;
+  }
+  return codewords;
+}
+
+function qr_interleaveWithEc(dataCodewords, version, ecLevel) {
+  const level = qr_VERSION_SPECS[version].levels[ecLevel];
+  const blocks = [];
+  let offset = 0;
+  for (const [count, dataLen] of level.groups) {
+    for (let i = 0; i < count; i += 1) {
+      const data = dataCodewords.slice(offset, offset + dataLen);
+      offset += dataLen;
+      blocks.push({ data, ec: qr_rsRemainder(data, level.ecCodewords) });
+    }
+  }
+  const out = [];
+  const maxDataLen = Math.max(...blocks.map((block) => block.data.length));
+  for (let i = 0; i < maxDataLen; i += 1) {
+    for (const block of blocks) {
+      if (i < block.data.length) out.push(block.data[i]);
+    }
+  }
+  for (let i = 0; i < level.ecCodewords; i += 1) {
+    for (const block of blocks) out.push(block.ec[i]);
+  }
+  return out;
+}
+
+/* -------------------- 矩阵构建 -------------------- */
+function qr_createGrid(size, fill) {
+  return Array.from({ length: size }, () => new Array(size).fill(fill));
+}
+
+function qr_drawFinder(modules, isFunc, size, centerRow, centerCol) {
+  for (let dr = -4; dr <= 4; dr += 1) {
+    for (let dc = -4; dc <= 4; dc += 1) {
+      const r = centerRow + dr;
+      const c = centerCol + dc;
+      if (r < 0 || c < 0 || r >= size || c >= size) continue;
+      const dist = Math.max(Math.abs(dr), Math.abs(dc));
+      modules[r][c] = dist !== 2 && dist !== 4;
+      isFunc[r][c] = true;
+    }
+  }
+}
+
+function qr_drawAlignment(modules, isFunc, centerRow, centerCol) {
+  for (let dr = -2; dr <= 2; dr += 1) {
+    for (let dc = -2; dc <= 2; dc += 1) {
+      const dist = Math.max(Math.abs(dr), Math.abs(dc));
+      modules[centerRow + dr][centerCol + dc] = dist !== 1;
+      isFunc[centerRow + dr][centerCol + dc] = true;
+    }
+  }
+}
+
+function qr_setupFunctionPatterns(version) {
+  const size = qr_VERSION_SPECS[version].size;
+  const modules = qr_createGrid(size, false);
+  const isFunc = qr_createGrid(size, false);
+
+  qr_drawFinder(modules, isFunc, size, 3, 3);
+  qr_drawFinder(modules, isFunc, size, 3, size - 4);
+  qr_drawFinder(modules, isFunc, size, size - 4, 3);
+
+  for (let i = 8; i < size - 8; i += 1) {
+    const dark = i % 2 === 0;
+    if (!isFunc[6][i]) {
+      modules[6][i] = dark;
+      isFunc[6][i] = true;
+    }
+    if (!isFunc[i][6]) {
+      modules[i][6] = dark;
+      isFunc[i][6] = true;
+    }
+  }
+
+  const centers = qr_ALIGN_CENTERS[version] || [];
+  if (centers.length > 1) {
+    const first = centers[0];
+    const last = centers[centers.length - 1];
+    for (const row of centers) {
+      for (const col of centers) {
+        if ((row === first && col === first) || (row === first && col === last) || (row === last && col === first)) {
+          continue;
+        }
+        qr_drawAlignment(modules, isFunc, row, col);
+      }
+    }
+  }
+
+  // 固定黑点（Dark module）：行 4*version + 9，列 8
+  modules[size - 8][8] = true;
+  isFunc[size - 8][8] = true;
+
+  // 预留格式信息区（两处各 15 位）
+  for (let i = 0; i <= 5; i += 1) {
+    isFunc[i][8] = true;
+    isFunc[8][i] = true;
+  }
+  isFunc[7][8] = true;
+  isFunc[8][7] = true;
+  isFunc[8][8] = true;
+  for (let i = 0; i < 8; i += 1) isFunc[8][size - 1 - i] = true;
+  for (let i = 0; i < 7; i += 1) isFunc[size - 1 - i][8] = true;
+
+  return { modules, isFunc };
+}
+
+function qr_mapData(modules, isFunc, size, codewords) {
+  let bitIndex = 0;
+  const totalBits = codewords.length * 8;
+  let upward = true;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col -= 1;
+    for (let i = 0; i < size; i += 1) {
+      const row = upward ? size - 1 - i : i;
+      for (let offset = 0; offset < 2; offset += 1) {
+        const c = col - offset;
+        if (isFunc[row][c]) continue;
+        let dark = false;
+        if (bitIndex < totalBits) {
+          dark = ((codewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1) === 1;
+          bitIndex += 1;
+        }
+        modules[row][c] = dark;
+      }
+    }
+    upward = !upward;
+  }
+}
+
+function qr_maskCondition(mask, row, col) {
+  switch (mask) {
+    case 0: return (row + col) % 2 === 0;
+    case 1: return row % 2 === 0;
+    case 2: return col % 3 === 0;
+    case 3: return (row + col) % 3 === 0;
+    case 4: return (Math.floor(row / 2) + Math.floor(col / 3)) % 2 === 0;
+    case 5: return ((row * col) % 2) + ((row * col) % 3) === 0;
+    case 6: return (((row * col) % 2) + ((row * col) % 3)) % 2 === 0;
+    case 7: return (((row + col) % 2) + ((row * col) % 3)) % 2 === 0;
+    default: return false;
+  }
+}
+
+function qr_formatBits(ecLevel, mask) {
+  const indicator = qr_EC_INDICATOR[ecLevel];
+  const data = ((indicator & 0x3) << 3) | (mask & 0x7);
+  let rem = data;
+  for (let i = 0; i < 10; i += 1) {
+    rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+  }
+  const bits = (((data << 10) | (rem & 0x3ff)) ^ 0x5412) & 0x7fff;
+  return bits;
+}
+
+function qr_writeFormatBits(modules, size, ecLevel, mask) {
+  const bits = qr_formatBits(ecLevel, mask);
+  const getBit = (index) => ((bits >>> index) & 1) === 1;
+
+  for (let i = 0; i <= 5; i += 1) modules[i][8] = getBit(i);
+  modules[7][8] = getBit(6);
+  modules[8][8] = getBit(7);
+  modules[8][7] = getBit(8);
+  for (let i = 9; i < 15; i += 1) modules[8][14 - i] = getBit(i);
+
+  for (let i = 0; i < 8; i += 1) modules[8][size - 1 - i] = getBit(i);
+  for (let i = 8; i < 15; i += 1) modules[size - 15 + i][8] = getBit(i);
+
+  modules[size - 8][8] = true;
+}
+
+function qr_penalty(modules, size) {
+  let score = 0;
+  // N1：行列同色连续 >=5
+  for (let r = 0; r < size; r += 1) {
+    let color = modules[r][0];
+    let run = 1;
+    for (let c = 1; c < size; c += 1) {
+      if (modules[r][c] === color) {
+        run += 1;
+      } else {
+        if (run >= 5) score += 3 + (run - 5);
+        color = modules[r][c];
+        run = 1;
+      }
+    }
+    if (run >= 5) score += 3 + (run - 5);
+  }
+  for (let c = 0; c < size; c += 1) {
+    let color = modules[0][c];
+    let run = 1;
+    for (let r = 1; r < size; r += 1) {
+      if (modules[r][c] === color) {
+        run += 1;
+      } else {
+        if (run >= 5) score += 3 + (run - 5);
+        color = modules[r][c];
+        run = 1;
+      }
+    }
+    if (run >= 5) score += 3 + (run - 5);
+  }
+  // N2：2x2 同色块
+  for (let r = 0; r < size - 1; r += 1) {
+    for (let c = 0; c < size - 1; c += 1) {
+      const v = modules[r][c];
+      if (v === modules[r][c + 1] && v === modules[r + 1][c] && v === modules[r + 1][c + 1]) {
+        score += 3;
+      }
+    }
+  }
+  // N3：1011101 + 4 个浅色模块（横竖各扫 11 位窗口）
+  const p1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
+  const p2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+  const matches = (getter, start) => {
+    let ok1 = true;
+    let ok2 = true;
+    for (let k = 0; k < 11; k += 1) {
+      const bit = getter(start + k) ? 1 : 0;
+      if (bit !== p1[k]) ok1 = false;
+      if (bit !== p2[k]) ok2 = false;
+    }
+    return ok1 || ok2;
+  };
+  for (let r = 0; r < size; r += 1) {
+    for (let start = 0; start + 11 <= size; start += 1) {
+      if (matches((idx) => modules[r][idx], start)) score += 40;
+    }
+  }
+  for (let c = 0; c < size; c += 1) {
+    for (let start = 0; start + 11 <= size; start += 1) {
+      if (matches((idx) => modules[idx][c], start)) score += 40;
+    }
+  }
+  // N4：深色比例偏离 50%
+  let dark = 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (modules[r][c]) dark += 1;
+    }
+  }
+  const percent = (dark * 100) / (size * size);
+  score += Math.floor(Math.abs(percent - 50) / 5) * 10;
+  return score;
+}
+
+/**
+ * 生成二维码矩阵（Byte 模式）。
+ * @param {string} text 待编码文本（UTF-8）
+ * @param {{ ecLevel?: 'M'|'L' }} [opts]
+ * @returns {{ version:number, size:number, ecLevel:'M'|'L', mask:number, modules:boolean[][] }}
+ */
+function encodeQrMatrix(text, opts = {}) {
+  const requested = String(opts.ecLevel || 'M').toUpperCase();
+  if (requested !== 'M' && requested !== 'L') {
+    throw new Error(`不支持的纠错级别：${requested}（仅支持 M / L）`);
+  }
+  const bytes = qr_toUtf8Bytes(text);
+  let ecLevel = requested;
+  let version = qr_pickVersion(bytes.length, ecLevel);
+  if (version === 0 && ecLevel === 'M') {
+    ecLevel = 'L';
+    version = qr_pickVersion(bytes.length, ecLevel);
+  }
+  if (version === 0) {
+    throw new Error(`二维码内容过长：${bytes.length} 字节超出 Version 6-${ecLevel} 容量`);
+  }
+
+  const dataCodewords = qr_buildDataCodewords(bytes, version, ecLevel);
+  const codewords = qr_interleaveWithEc(dataCodewords, version, ecLevel);
+  const size = qr_VERSION_SPECS[version].size;
+  const { modules: base, isFunc } = qr_setupFunctionPatterns(version);
+  qr_mapData(base, isFunc, size, codewords);
+
+  let best = null;
+  for (let mask = 0; mask < 8; mask += 1) {
+    const candidate = base.map((row) => row.slice());
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        if (!isFunc[r][c] && qr_maskCondition(mask, r, c)) {
+          candidate[r][c] = !candidate[r][c];
+        }
+      }
+    }
+    qr_writeFormatBits(candidate, size, ecLevel, mask);
+    const penalty = qr_penalty(candidate, size);
+    if (!best || penalty < best.penalty) {
+      best = { mask, penalty, modules: candidate };
+    }
+  }
+
+  return {
+    version,
+    size,
+    ecLevel,
+    mask: best.mask,
+    modules: best.modules,
+    byteLength: bytes.length,
+  };
+}
+
+function qr_escapeAttr(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+}
+
+/**
+ * 渲染带 4 模块纯白静区的二维码 SVG 字符串。
+ * @param {string} text
+ * @param {{ ecLevel?: 'M'|'L', label?: string }} [opts]
+ * @returns {string}
+ */
+function renderQrSvg(text, opts = {}) {
+  const matrix = encodeQrMatrix(text, opts);
+  const quiet = qr_QUIET_ZONE;
+  const total = matrix.size + quiet * 2;
+  const segments = [];
+  for (let r = 0; r < matrix.size; r += 1) {
+    let c = 0;
+    while (c < matrix.size) {
+      if (!matrix.modules[r][c]) {
+        c += 1;
+        continue;
+      }
+      let run = 1;
+      while (c + run < matrix.size && matrix.modules[r][c + run]) run += 1;
+      segments.push(`M${c + quiet} ${r + quiet}h${run}v1h-${run}z`);
+      c += run;
+    }
+  }
+  const label = qr_escapeAttr(opts.label || '扫码打开朋友局 SNG');
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${total}" height="${total}" role="img" aria-label="${label}" shape-rendering="crispEdges">`,
+    `<rect x="0" y="0" width="${total}" height="${total}" fill="#ffffff"/>`,
+    `<path fill="#000000" shape-rendering="crispEdges" d="${segments.join('')}"/>`,
+    '</svg>',
+  ].join('');
+}
+
+
+/* ==== js/sync.js ==== */
+/**
+ * 云端实时同步（扫码看赛况 + 手机自助填昵称入座）：
+ * - 零建表复用 Supabase trip_sync：双前缀单行单写者隔离（psng:room / psng:join）
+ * - 所有 REST 请求头仅传 apikey（新版 Publishable Key），绝不附带 Bearer 头
+ * - 跨设备零漂移时钟校准、幂等报名合并、被踢防死循环、网络退避与前后台生命周期
+ *
+ * 注意：本模块会被 scripts/build-offline.mjs 拼进单文件 IIFE，
+ * 所有模块私有顶层常量/辅助函数统一使用 sync_ 前缀，禁止 export default / import * as。
+ */
+
+
+const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const ROOM_CODE_LENGTH = 6;
+const SYNC_REQUEST_TIMEOUT_MS = 6000;
+const SYNC_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+
+const sync_JOIN_PREFIX = 'psng:join:';
+const sync_ROOM_PREFIX = 'psng:room:';
+const sync_CLIENT_RE = /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/;
+const sync_ROOM_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+const sync_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g;
+const sync_HOST_TAB_KEY = 'poker-sng/host-tab';
+
+/* ------------------------------------------------------------------ */
+/* 基础纯函数：房间码 / 客户端 ID / 昵称                                */
+/* ------------------------------------------------------------------ */
+function sync_randomChars(length, random = Math.random) {
+  let out = '';
+  const rng = typeof random === 'function' ? random : Math.random;
+  for (let i = 0; i < length; i += 1) {
+    let value = Number(rng());
+    if (!Number.isFinite(value) || value < 0) value = 0;
+    const index = Math.floor(value * ROOM_CODE_ALPHABET.length) % ROOM_CODE_ALPHABET.length;
+    out += ROOM_CODE_ALPHABET[index];
+  }
+  return out;
+}
+
+function generateRoomCode(random = Math.random) {
+  return sync_randomChars(ROOM_CODE_LENGTH, random);
+}
+
+function isValidRoomCode(code) {
+  return typeof code === 'string' && sync_ROOM_RE.test(code);
+}
+
+function normalizeRoomCode(raw) {
+  const code = String(raw ?? '').trim().toUpperCase().replace(/[\s-]+/g, '');
+  return isValidRoomCode(code) ? code : '';
+}
+
+function generateClientId(random = Math.random) {
+  return `c${sync_randomChars(9, random)}`;
+}
+
+function isValidClientId(clientId) {
+  return typeof clientId === 'string' && sync_CLIENT_RE.test(clientId);
+}
+
+function sanitizeNickname(raw) {
+  const cleaned = String(raw ?? '').replace(sync_CONTROL_RE, '').trim();
+  return Array.from(cleaned).slice(0, 12).join('');
+}
+
+function buildRoomRowId(roomCode) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) throw new Error('无效的房间码');
+  return `${sync_ROOM_PREFIX}${code}`;
+}
+
+function buildJoinRowId(roomCode, clientId) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) throw new Error('无效的房间码');
+  if (!isValidClientId(clientId)) throw new Error('无效的客户端标识');
+  return `${sync_JOIN_PREFIX}${code}:${clientId}`;
+}
+
+/** 返回 LIKE 前缀模式（尚未做 URL 编码），控制器会拼成 room_id=like.<encoded>。 */
+function buildJoinPrefixFilter(roomCode) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) throw new Error('无效的房间码');
+  return `${sync_JOIN_PREFIX}${code}:*`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 跨设备零漂移时钟校准                                                  */
+/* ------------------------------------------------------------------ */
+/**
+ * 用响应头 Date 计算本机相对服务器的偏移 Δ = serverTime - localTime。
+ * 仅在 rtt 合理时采纳：首次未校准放宽至 10s，已校准要求 <= 4s。
+ */
+function computeClockSample({
+  dateHeader = null,
+  dateHeaderMs = null,
+  t0,
+  t1,
+  calibrated = false,
+  maxRttMs = 4000,
+  firstMaxRttMs = 10000,
+} = {}) {
+  const start = Number(t0);
+  const end = Number(t1);
+  const rttMs = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : NaN;
+  let headerMs = dateHeaderMs == null || dateHeaderMs === '' ? NaN : Number(dateHeaderMs);
+  if (!Number.isFinite(headerMs) && dateHeader != null) {
+    headerMs = typeof dateHeader === 'number' ? dateHeader : Date.parse(String(dateHeader));
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(headerMs)) {
+    return {
+      ok: false,
+      offsetMs: null,
+      rttMs: Number.isFinite(rttMs) ? rttMs : null,
+      dateHeaderMs: Number.isFinite(headerMs) ? headerMs : null,
+      reason: 'missing-date',
+    };
+  }
+  const limit = calibrated ? maxRttMs : firstMaxRttMs;
+  if (rttMs > limit) {
+    return { ok: false, offsetMs: null, rttMs, dateHeaderMs: headerMs, reason: 'rtt-too-high' };
+  }
+  const offsetMs = (headerMs + 500) - (start + end) / 2;
+  return { ok: true, offsetMs, rttMs, dateHeaderMs: headerMs, reason: null };
+}
+
+/** 低通平滑：首次直接采纳；偏差 > 5s 直接重置；否则 0.7/0.3 平滑。 */
+function mergeClockOffset(currentOffset, sampleOffset) {
+  if (!Number.isFinite(sampleOffset)) {
+    return Number.isFinite(currentOffset) ? currentOffset : null;
+  }
+  if (currentOffset == null || !Number.isFinite(currentOffset)) return sampleOffset;
+  if (Math.abs(sampleOffset - currentOffset) > 5000) return sampleOffset;
+  return currentOffset * 0.7 + sampleOffset * 0.3;
+}
+
+/** 局主推送：把本机目标结束时刻换算成服务器时间轴上的绝对时刻。 */
+function computeServerTargetEndMs(localTargetEndTime, hostOffsetMs = 0) {
+  const target = Number(localTargetEndTime);
+  if (localTargetEndTime == null || !Number.isFinite(target)) return null;
+  const offset = Number.isFinite(Number(hostOffsetMs)) ? Number(hostOffsetMs) : 0;
+  return Math.round(target + offset);
+}
+
+/**
+ * 观众端还原剩余时间：localTarget = serverTargetEndMs - Δ_guest。
+ * 若代理剥离 Date（无 serverTargetEndMs），降级按快照 remainingMs 与 serverSnapshotAtMs 估算，绝不返回 NaN。
+ */
+function computeGuestRemainingMs({
+  serverTargetEndMs = null,
+  guestOffsetMs = 0,
+  snapshotRemainingMs = 0,
+  serverSnapshotAtMs = null,
+  nowMs = Date.now(),
+  running = true,
+} = {}) {
+  const offset = Number.isFinite(Number(guestOffsetMs)) ? Number(guestOffsetMs) : 0;
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const target = Number(serverTargetEndMs);
+  let remaining;
+  if (serverTargetEndMs != null && Number.isFinite(target)) {
+    const localTargetEndMs = target - offset;
+    remaining = localTargetEndMs - now;
+  } else {
+    const base = Number(snapshotRemainingMs);
+    const safeBase = Number.isFinite(base) ? Math.max(0, base) : 0;
+    if (running !== false && serverSnapshotAtMs != null && Number.isFinite(Number(serverSnapshotAtMs))) {
+      const serverNow = now + offset;
+      const elapsed = Math.max(0, serverNow - Number(serverSnapshotAtMs));
+      remaining = safeBase - elapsed;
+    } else {
+      remaining = safeBase;
+    }
+  }
+  if (!Number.isFinite(remaining)) return 0;
+  return Math.max(0, Math.round(remaining));
+}
+
+/* ------------------------------------------------------------------ */
+/* 报名幂等合并与防死循环                                                */
+/* ------------------------------------------------------------------ */
+function sync_clone(value) {
+  if (value == null) return value;
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch {
+      /* 回退 JSON */
+    }
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
+function sync_uniqueName(baseName, players, excludeId = null) {
+  const base = baseName || '玩家';
+  const taken = new Set(
+    players.filter((player) => player && player.id !== excludeId).map((player) => player.name),
+  );
+  let name = base;
+  let suffix = 2;
+  while (taken.has(name)) {
+    name = `${base} (${suffix})`;
+    suffix += 1;
+  }
+  return name;
+}
+
+function sync_normalizeSyncMeta(raw) {
+  const meta = raw && typeof raw === 'object' ? raw : {};
+  const processedRaw = meta.processedJoins && typeof meta.processedJoins === 'object' ? meta.processedJoins : {};
+  const kickedRaw = meta.kickedClients && typeof meta.kickedClients === 'object' ? meta.kickedClients : {};
+  const processedJoins = {};
+  for (const [clientId, entry] of Object.entries(processedRaw)) {
+    if (!isValidClientId(clientId) || !entry || typeof entry !== 'object') continue;
+    processedJoins[clientId] = {
+      lastSeq: Math.max(0, Math.floor(Number(entry.lastSeq) || 0)),
+      outcome: typeof entry.outcome === 'string' ? entry.outcome.slice(0, 24) : 'seated',
+      playerId: entry.playerId != null ? String(entry.playerId).slice(0, 16) : null,
+      reason: entry.reason != null ? String(entry.reason).slice(0, 32) : null,
+      at: Number.isFinite(Number(entry.at)) ? Number(entry.at) : Date.now(),
+    };
+  }
+  const kickedClients = {};
+  for (const [clientId, entry] of Object.entries(kickedRaw)) {
+    if (!isValidClientId(clientId) || !entry || typeof entry !== 'object') continue;
+    kickedClients[clientId] = {
+      minJoinSeq: Math.max(1, Math.floor(Number(entry.minJoinSeq) || 1)),
+      kickedAt: Number.isFinite(Number(entry.kickedAt)) ? Number(entry.kickedAt) : Date.now(),
+      reason: entry.reason != null ? String(entry.reason).slice(0, 32) : 'kicked',
+    };
+  }
+  return { processedJoins, kickedClients };
+}
+
+/** 对外暴露的 syncMeta 白名单清洗器（本地持久化与同步控制器共用同一规则）。 */
+function sanitizeSyncMeta(raw) {
+  return sync_normalizeSyncMeta(raw);
+}
+
+/**
+ * 「重置本局」时重建 syncMeta：保留所有已知 cid 的 lastSeq 并统一标记为 reset，
+ * 同时补记当时仍在座的扫码玩家（lastSeq >= 1），并清空 kickedClients，
+ * 使旧 join 行被幂等跳过（不幽灵入座），而新局重新报名可正常入座。
+ */
+function buildTournamentResetSyncMeta({ syncMeta = null, players = [], nowMs = Date.now() } = {}) {
+  const clean = sync_normalizeSyncMeta(syncMeta);
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const seqByClient = new Map();
+  for (const [clientId, entry] of Object.entries(clean.processedJoins)) {
+    seqByClient.set(clientId, Math.max(1, Math.floor(Number(entry.lastSeq) || 0)));
+  }
+  for (const player of Array.isArray(players) ? players : []) {
+    if (!player || typeof player !== 'object') continue;
+    if (!isValidClientId(player.clientId)) continue;
+    if (!seqByClient.has(player.clientId)) seqByClient.set(player.clientId, 1);
+  }
+  const processedJoins = {};
+  for (const [clientId, lastSeq] of seqByClient) {
+    processedJoins[clientId] = {
+      lastSeq: Math.max(1, lastSeq),
+      outcome: 'reset',
+      playerId: null,
+      reason: 'TOURNAMENT_RESET',
+      at: now,
+    };
+  }
+  return { processedJoins, kickedClients: {} };
+}
+
+/**
+ * 幂等消费扫码报名队列（纯函数，不修改入参）。
+ * 返回 { state, syncMeta, changed, stateChanged, metaChanged, decisions }。
+ */
+function reconcileJoinRequests({
+  state,
+  syncMeta = { processedJoins: {}, kickedClients: {} },
+  joinRows = [],
+  roomCode = null,
+  nowMs = Date.now(),
+  joinOpen = true,
+  ttlMs = SYNC_ROOM_TTL_MS,
+  maxPlayers = null,
+} = {}) {
+  if (!state || typeof state !== 'object') {
+    throw new Error('reconcileJoinRequests 需要有效的 state');
+  }
+  const nextState = sync_clone(state);
+  const hasNextIds = Number.isFinite(Number(nextState.nextPlayerId)) && Number.isFinite(Number(nextState.nextSeat));
+  if (!hasNextIds) {
+    nextState.nextPlayerId = Math.max(1, ...(nextState.players || []).map((p) => Number(String(p.id || '').replace(/\D/g, '')) + 1 || 1));
+    nextState.nextSeat = Math.max(1, ...(nextState.players || []).map((p) => Number(p.seat || 0) + 1));
+  }
+  nextState.players = Array.isArray(nextState.players) ? nextState.players : [];
+  nextState.log = Array.isArray(nextState.log) ? nextState.log : [];
+  nextState.friends = Array.isArray(nextState.friends) ? nextState.friends : [];
+  if (!nextState.settings || typeof nextState.settings !== 'object') nextState.settings = { ...DEFAULT_SETTINGS };
+  const cap = maxPlayers != null && Number.isFinite(Number(maxPlayers))
+    ? Number(maxPlayers)
+    : Math.max(2, Number(nextState.settings.maxPlayers) || 10);
+  const code = normalizeRoomCode(roomCode);
+  const baseMeta = sync_normalizeSyncMeta(syncMeta);
+  const nextMeta = sync_clone(baseMeta);
+  const decisions = [];
+  let stateChanged = false;
+  let metaChanged = false;
+  let nextPlayerId = Math.max(1, Math.floor(Number(nextState.nextPlayerId) || 1));
+  let nextSeat = Math.max(1, Math.floor(Number(nextState.nextSeat) || 1));
+
+  const recordProcessed = (clientId, joinSeq, outcome, playerId, reason) => {
+    const before = nextMeta.processedJoins[clientId];
+    nextMeta.processedJoins[clientId] = {
+      lastSeq: joinSeq,
+      outcome,
+      playerId: playerId ?? null,
+      reason: reason ?? null,
+      at: nowMs,
+    };
+    metaChanged = true;
+    if (!before || before.lastSeq !== joinSeq || before.outcome !== outcome || before.reason !== (reason ?? null)) {
+      metaChanged = true;
+    }
+  };
+
+  const addFriend = (name) => {
+    if (!name) return;
+    if (!nextState.friends.includes(name)) {
+      nextState.friends.unshift(name);
+      nextState.friends = nextState.friends.slice(0, 60);
+    }
+  };
+
+  const sorted = (Array.isArray(joinRows) ? joinRows : [])
+    .map((row) => {
+      const payload = row && typeof row.payload === 'object' && row.payload ? row.payload : row;
+      return { row, payload: payload && typeof payload === 'object' ? payload : null };
+    })
+    .filter((item) => item.payload)
+    .map((item) => ({
+      row: item.row,
+      payload: item.payload,
+      requestedAt: Number.isFinite(Number(item.payload.requestedAt)) ? Number(item.payload.requestedAt) : 0,
+      clientId: String(item.payload.clientId ?? ''),
+    }))
+    .sort((a, b) => a.requestedAt - b.requestedAt || (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0));
+
+  for (const item of sorted) {
+    const { row, payload } = item;
+    const clientId = String(payload.clientId ?? '');
+    const joinSeq = Math.floor(Number(payload.joinSeq) || 0);
+    if (!isValidClientId(clientId) || joinSeq < 1) {
+      decisions.push({ clientId, joinSeq, outcome: 'invalid', reason: 'INVALID_JOIN', playerId: null });
+      continue;
+    }
+    const payloadRoom = payload.roomCode == null ? code : normalizeRoomCode(payload.roomCode);
+    if (code && payloadRoom !== code) {
+      decisions.push({ clientId, joinSeq, outcome: 'invalid', reason: 'ROOM_MISMATCH', playerId: null });
+      continue;
+    }
+    if (payload.type != null && payload.type !== 'join') {
+      decisions.push({ clientId, joinSeq, outcome: 'invalid', reason: 'INVALID_TYPE', playerId: null });
+      continue;
+    }
+    const rowId = row && typeof row === 'object' ? row.room_id : undefined;
+    let expectedRowId = '';
+    try {
+      expectedRowId = buildJoinRowId(payloadRoom || code, clientId);
+    } catch {
+      expectedRowId = '';
+    }
+    if (rowId != null && rowId !== expectedRowId) {
+      decisions.push({ clientId, joinSeq, outcome: 'invalid', reason: 'ROW_KEY_MISMATCH', playerId: null });
+      continue;
+    }
+    if (row && row.updated_at) {
+      const updatedMs = typeof row.updated_at === 'number' ? row.updated_at : Date.parse(String(row.updated_at));
+      if (Number.isFinite(updatedMs) && nowMs - updatedMs > ttlMs) {
+        decisions.push({ clientId, joinSeq, outcome: 'stale', reason: 'TTL_EXPIRED', playerId: null });
+        continue;
+      }
+    }
+
+    const kicked = nextMeta.kickedClients[clientId];
+    if (kicked && joinSeq < Number(kicked.minJoinSeq)) {
+      decisions.push({ clientId, joinSeq, outcome: 'blocked', reason: 'KICKED', playerId: null });
+      continue;
+    }
+    const processed = nextMeta.processedJoins[clientId];
+    if (processed && Number(processed.lastSeq) >= joinSeq) {
+      decisions.push({
+        clientId,
+        joinSeq,
+        outcome: 'duplicate',
+        reason: 'ALREADY_PROCESSED',
+        playerId: processed.playerId ?? null,
+      });
+      continue;
+    }
+
+    const nickname = sanitizeNickname(payload.nickname);
+    if (!nickname) {
+      recordProcessed(clientId, joinSeq, 'rejected', null, 'INVALID_NICKNAME');
+      decisions.push({ clientId, joinSeq, outcome: 'rejected', reason: 'INVALID_NICKNAME', playerId: null });
+      continue;
+    }
+
+    const existing = nextState.players.find((player) => player.clientId === clientId);
+    if (existing) {
+      if (nextState.finished) {
+        recordProcessed(clientId, joinSeq, 'rejected', existing.id, 'GAME_FINISHED');
+        decisions.push({ clientId, joinSeq, outcome: 'rejected', reason: 'GAME_FINISHED', playerId: existing.id });
+        continue;
+      }
+      const oldName = existing.name;
+      const desired = nickname === oldName ? oldName : sync_uniqueName(nickname, nextState.players, existing.id);
+      if (desired !== oldName) {
+        existing.name = desired;
+        nextState.log.unshift({ message: `${oldName} 改名为 ${desired}`, type: 'info', at: new Date(nowMs).toISOString() });
+        nextState.log = nextState.log.slice(0, 100);
+        addFriend(desired);
+        stateChanged = true;
+      }
+      recordProcessed(clientId, joinSeq, desired !== oldName ? 'renamed' : 'unchanged', existing.id, null);
+      decisions.push({
+        clientId,
+        joinSeq,
+        outcome: desired !== oldName ? 'renamed' : 'unchanged',
+        reason: null,
+        playerId: existing.id,
+        name: existing.name,
+      });
+      continue;
+    }
+
+    if (nextState.finished) {
+      recordProcessed(clientId, joinSeq, 'rejected', null, 'GAME_FINISHED');
+      decisions.push({ clientId, joinSeq, outcome: 'rejected', reason: 'GAME_FINISHED', playerId: null });
+      continue;
+    }
+    if (!joinOpen) {
+      recordProcessed(clientId, joinSeq, 'rejected', null, 'JOIN_LOCKED');
+      decisions.push({ clientId, joinSeq, outcome: 'rejected', reason: 'JOIN_LOCKED', playerId: null });
+      continue;
+    }
+    if (nextState.players.length >= cap) {
+      recordProcessed(clientId, joinSeq, 'rejected', null, 'ROOM_FULL');
+      decisions.push({ clientId, joinSeq, outcome: 'rejected', reason: 'ROOM_FULL', playerId: null });
+      continue;
+    }
+
+    const name = sync_uniqueName(nickname, nextState.players);
+    const seat = nextSeat;
+    const playerId = `p${nextPlayerId}`;
+    nextPlayerId += 1;
+    nextSeat += 1;
+    nextState.players.push({
+      id: playerId,
+      name,
+      seat,
+      rebuys: 0,
+      eliminated: false,
+      place: null,
+      clientId,
+      source: 'qr',
+    });
+    nextState.players.sort((a, b) => a.seat - b.seat);
+    if (!nextState.settings.hostId) nextState.settings.hostId = playerId;
+    nextState.log.unshift({ message: `${name} 入座 ${seat} 号位（扫码）`, type: 'info', at: new Date(nowMs).toISOString() });
+    nextState.log = nextState.log.slice(0, 100);
+    addFriend(name);
+    nextState.nextPlayerId = nextPlayerId;
+    nextState.nextSeat = nextSeat;
+    stateChanged = true;
+    recordProcessed(clientId, joinSeq, 'seated', playerId, null);
+    decisions.push({ clientId, joinSeq, outcome: 'seated', reason: null, playerId, name, seat });
+  }
+
+  nextState.nextPlayerId = Math.max(Number(nextState.nextPlayerId) || 1, nextPlayerId);
+  nextState.nextSeat = Math.max(Number(nextState.nextSeat) || 1, nextSeat);
+
+  return {
+    state: nextState,
+    syncMeta: nextMeta,
+    changed: stateChanged || metaChanged,
+    stateChanged,
+    metaChanged,
+    decisions,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 快照构建与远端负载清洗                                                */
+/* ------------------------------------------------------------------ */
+function sync_sanitizePrizeSplit(raw) {
+  const fallback = { ...DEFAULT_SETTINGS.prizeSplit };
+  if (!raw || typeof raw !== 'object') return fallback;
+  const first = Number(raw.first);
+  const second = Number(raw.second);
+  const fund = Number(raw.fund);
+  if (![first, second, fund].every((value) => Number.isFinite(value) && value >= 0)) return fallback;
+  if (Math.abs(Math.round((first + second + fund) * 100) / 100 - 100) > 1e-9) return fallback;
+  return { first, second, fund };
+}
+
+function sync_sanitizePublicSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const maxPlayers = Math.min(10, Math.max(2, Math.floor(Number(src.maxPlayers) || 10)));
+  const defaultSeats = Math.min(maxPlayers, Math.max(2, Math.floor(Number(src.defaultSeats) || 6)));
+  return {
+    tournamentName: String(src.tournamentName || DEFAULT_SETTINGS.tournamentName).slice(0, 40),
+    buyIn: Math.max(1, Number(src.buyIn) || DEFAULT_SETTINGS.buyIn),
+    startingStack: Math.max(100, Number(src.startingStack) || DEFAULT_STARTING_STACK),
+    maxPlayers,
+    defaultSeats,
+    maxRebuys: src.maxRebuys == null
+      ? DEFAULT_SETTINGS.maxRebuys
+      : Math.min(10, Math.max(0, Math.floor(Number(src.maxRebuys) || 0))),
+    rebuyUntilLevel: 4,
+    rebuyToFund: Boolean(src.rebuyToFund),
+    prizeSplit: sync_sanitizePrizeSplit(src.prizeSplit),
+    hostId: src.hostId != null ? String(src.hostId).slice(0, 16) : null,
+    autoAdvance: src.autoAdvance !== false,
+  };
+}
+
+function sync_sanitizePlayer(raw, index) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const player = {
+    id: String(src.id || `p${index + 1}`).slice(0, 16),
+    name: String(src.name || `玩家 ${index + 1}`).slice(0, 24),
+    seat: Math.max(1, Math.floor(Number(src.seat) || index + 1)),
+    rebuys: Math.max(0, Math.floor(Number(src.rebuys) || 0)),
+    eliminated: Boolean(src.eliminated),
+    place: Number.isInteger(Number(src.place)) && Number(src.place) >= 1 ? Number(src.place) : null,
+  };
+  if (isValidClientId(src.clientId)) player.clientId = src.clientId;
+  if (src.source === 'qr' || src.source === 'manual' || src.source === 'host') player.source = src.source;
+  return player;
+}
+
+function sync_sanitizeSettlement(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.mode !== 'A' && raw.mode !== 'B') return null;
+  const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  const players = (Array.isArray(raw.players) ? raw.players : [])
+    .filter((player) => player && typeof player === 'object')
+    .slice(0, 10)
+    .map((player, index) => ({
+      id: String(player.id ?? `p${index + 1}`).slice(0, 16),
+      name: String(player.name ?? `玩家 ${index + 1}`).slice(0, 24),
+      place: Number.isInteger(Number(player.place)) ? Number(player.place) : null,
+      rebuys: Math.max(0, Math.floor(num(player.rebuys))),
+      paidCents: num(player.paidCents),
+      prizeCents: num(player.prizeCents),
+      netCents: num(player.netCents),
+      onField: Boolean(player.onField),
+      stack: num(player.stack),
+    }));
+  const transfersRaw = raw.transfers && typeof raw.transfers === 'object' ? raw.transfers : {};
+  const hostRaw = transfersRaw.host && typeof transfersRaw.host === 'object' ? transfersRaw.host : {};
+  const transfers = {
+    host: {
+      id: hostRaw.id != null ? String(hostRaw.id).slice(0, 16) : null,
+      name: hostRaw.name != null ? String(hostRaw.name).slice(0, 24) : '局主',
+      retainedFundCents: num(hostRaw.retainedFundCents),
+      personalNetCents: num(hostRaw.personalNetCents),
+    },
+    collect: (Array.isArray(transfersRaw.collect) ? transfersRaw.collect : [])
+      .slice(0, 10)
+      .map((item) => ({ id: String(item?.id ?? '').slice(0, 16), name: String(item?.name ?? '').slice(0, 24), amountCents: num(item?.amountCents) })),
+    pay: (Array.isArray(transfersRaw.pay) ? transfersRaw.pay : [])
+      .slice(0, 10)
+      .map((item) => ({ id: String(item?.id ?? '').slice(0, 16), name: String(item?.name ?? '').slice(0, 24), amountCents: num(item?.amountCents) })),
+  };
+  const field = (Array.isArray(raw.field) ? raw.field : [])
+    .slice(0, 10)
+    .map((item, index) => ({
+      id: String(item?.id ?? `p${index + 1}`).slice(0, 16),
+      name: String(item?.name ?? '').slice(0, 24),
+      stack: num(item?.stack),
+      shareCents: num(item?.shareCents),
+      chipShare: num(item?.chipShare),
+      icmEquity: item?.icmEquity == null ? null : num(item.icmEquity),
+    }));
+  return {
+    mode: raw.mode,
+    method: raw.mode === 'B' ? (raw.method === 'icm' ? 'icm' : 'chip') : undefined,
+    rebuyToFund: Boolean(raw.rebuyToFund),
+    buyInCents: num(raw.buyInCents),
+    totalPoolCents: num(raw.totalPoolCents),
+    initialPoolCents: num(raw.initialPoolCents),
+    rebuyPoolCents: num(raw.rebuyPoolCents),
+    championCents: num(raw.championCents),
+    secondCents: num(raw.secondCents),
+    fundCents: num(raw.fundCents),
+    distributableCents: num(raw.distributableCents),
+    netSumCents: num(raw.netSumCents),
+    stackSum: raw.stackSum == null ? undefined : num(raw.stackSum),
+    expectedChips: raw.expectedChips == null ? undefined : num(raw.expectedChips),
+    players,
+    field,
+    transfers,
+    generatedAt: raw.generatedAt != null ? String(raw.generatedAt).slice(0, 40) : new Date().toISOString(),
+    publishedAt: Number.isFinite(Number(raw.publishedAt)) ? Number(raw.publishedAt) : Date.now(),
+  };
+}
+
+/**
+ * 构建上传云端的房间主状态快照（白名单裁剪：不含 friends / 本机音效 / hostToken）。
+ */
+function buildRoomSnapshot(state, opts = {}) {
+  if (!state || typeof state !== 'object') throw new Error('buildRoomSnapshot 需要有效的 state');
+  const code = normalizeRoomCode(opts.roomCode);
+  if (!code) throw new Error('无效的房间码');
+  const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+  const offset = Number.isFinite(Number(opts.serverOffsetMs)) ? Number(opts.serverOffsetMs) : 0;
+  const status = opts.status === 'closed' ? 'closed' : 'active';
+  const hostMeta = opts.hostMeta && typeof opts.hostMeta === 'object' ? opts.hostMeta : {};
+  const joinOpen = status === 'closed' ? false : opts.joinOpen != null ? Boolean(opts.joinOpen) : true;
+  const autoLockAfterRebuy = opts.autoLockAfterRebuy != null
+    ? Boolean(opts.autoLockAfterRebuy)
+    : hostMeta.autoLockAfterRebuy !== false;
+  const timerSource = opts.timer && typeof opts.timer === 'object' ? opts.timer : state.timer || {};
+  const tIndex = Math.min(Math.max(0, Number.isInteger(Number(timerSource.index)) ? Number(timerSource.index) : 0), BLIND_LEVELS.length - 1);
+  const running = Boolean(timerSource.running);
+  const remainingRaw = Number(timerSource.remainingMs);
+  const remainingMs = Number.isFinite(remainingRaw) ? Math.max(0, remainingRaw) : 0;
+  const serverTargetEndMs = running && timerSource.targetEndTime != null
+    ? computeServerTargetEndMs(timerSource.targetEndTime, offset)
+    : null;
+  const serverNowAtPushMs = Math.round(nowMs + offset);
+  const seq = Math.max(1, Math.floor(Number(opts.seq ?? hostMeta.seq) || 1));
+  const createdAtRaw = opts.createdAt ?? hostMeta.createdAt;
+  const createdAt = createdAtRaw != null && Number.isFinite(Number(createdAtRaw)) ? Number(createdAtRaw) : nowMs;
+  const closedAt = status === 'closed'
+    ? ((opts.closedAt ?? hostMeta.closedAt) != null && Number.isFinite(Number(opts.closedAt ?? hostMeta.closedAt)) ? Number(opts.closedAt ?? hostMeta.closedAt) : nowMs)
+    : null;
+
+  const settings = sync_sanitizePublicSettings(state.settings);
+  const players = (Array.isArray(state.players) ? state.players : []).slice(0, 10).map(sync_sanitizePlayer);
+  const positionsRaw = state.positions && typeof state.positions === 'object' ? state.positions : {};
+  const positions = {
+    btn: positionsRaw.btn != null ? String(positionsRaw.btn).slice(0, 16) : null,
+    sb: positionsRaw.sb != null ? String(positionsRaw.sb).slice(0, 16) : null,
+    bb: positionsRaw.bb != null ? String(positionsRaw.bb).slice(0, 16) : null,
+  };
+  const log = (Array.isArray(state.log) ? state.log : []).slice(0, 20).map((entry) => ({
+    message: String(entry?.message ?? '').slice(0, 200),
+    type: String(entry?.type ?? 'info').slice(0, 16),
+    at: String(entry?.at ?? '').slice(0, 40),
+  }));
+  const settlement = opts.publishedSettlement !== undefined ? opts.publishedSettlement : state.publishedSettlement;
+  const syncMeta = sync_normalizeSyncMeta(opts.syncMeta || state.syncMeta);
+
+  return {
+    v: 2,
+    type: 'room',
+    roomCode: code,
+    status,
+    joinOpen,
+    autoLockAfterRebuy,
+    seq,
+    hostDeviceId: opts.hostDeviceId != null ? String(opts.hostDeviceId).slice(0, 24) : (hostMeta.hostDeviceId != null ? String(hostMeta.hostDeviceId).slice(0, 24) : null),
+    hostTabId: opts.hostTabId != null ? String(opts.hostTabId).slice(0, 24) : (hostMeta.hostTabId != null ? String(hostMeta.hostTabId).slice(0, 24) : null),
+    createdAt,
+    pushedAtMs: Math.round(nowMs),
+    serverNowAtPushMs,
+    closedAt,
+    tournament: {
+      settings,
+      players,
+      positions,
+      finished: Boolean(state.finished),
+      championId: state.championId != null ? String(state.championId).slice(0, 16) : null,
+      log,
+    },
+    timer: {
+      index: tIndex,
+      running,
+      remainingMs,
+      serverTargetEndMs,
+      serverSnapshotAtMs: serverNowAtPushMs,
+    },
+    publishedSettlement: sync_sanitizeSettlement(settlement),
+    syncMeta,
+  };
+}
+
+/**
+ * 清洗来自云端的房间主状态（零信任：白名单字段、数值与数组上限）。
+ * 非法负载返回 null；关闭墓碑 status='closed' 也会被保留以便观众端停止轮询。
+ */
+function sanitizeRemoteRoomPayload(raw, { expectedRoomCode = null } = {}) {
+  let source = raw;
+  if (typeof source === 'string') {
+    try {
+      source = JSON.parse(source);
+    } catch {
+      return null;
+    }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  if (source.type != null && source.type !== 'room') return null;
+  const code = normalizeRoomCode(source.roomCode);
+  if (!code) return null;
+  const expected = normalizeRoomCode(expectedRoomCode);
+  if (expected && code !== expected) return null;
+  const status = source.status === 'closed' ? 'closed' : source.status === 'active' ? 'active' : null;
+  if (!status) return null;
+  const numOr = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+  const tournamentRaw = source.tournament && typeof source.tournament === 'object' ? source.tournament : {};
+  const players = (Array.isArray(tournamentRaw.players) ? tournamentRaw.players : [])
+    .filter((player) => player && typeof player === 'object')
+    .slice(0, 10)
+    .map(sync_sanitizePlayer);
+  const positionsRaw = tournamentRaw.positions && typeof tournamentRaw.positions === 'object' ? tournamentRaw.positions : {};
+  const timerRaw = source.timer && typeof source.timer === 'object' ? source.timer : {};
+  const syncMeta = sync_normalizeSyncMeta(source.syncMeta);
+
+  return {
+    v: 2,
+    type: 'room',
+    roomCode: code,
+    status,
+    joinOpen: status === 'closed' ? false : source.joinOpen !== false,
+    autoLockAfterRebuy: source.autoLockAfterRebuy !== false,
+    seq: Math.max(1, Math.floor(numOr(source.seq, 1))),
+    hostDeviceId: source.hostDeviceId != null ? String(source.hostDeviceId).slice(0, 24) : null,
+    createdAt: numOr(source.createdAt, 0),
+    pushedAtMs: numOr(source.pushedAtMs, 0),
+    serverNowAtPushMs: numOr(source.serverNowAtPushMs, 0),
+    closedAt: source.closedAt != null && Number.isFinite(Number(source.closedAt)) ? Number(source.closedAt) : null,
+    tournament: {
+      settings: sync_sanitizePublicSettings(tournamentRaw.settings),
+      players,
+      positions: {
+        btn: positionsRaw.btn != null ? String(positionsRaw.btn).slice(0, 16) : null,
+        sb: positionsRaw.sb != null ? String(positionsRaw.sb).slice(0, 16) : null,
+        bb: positionsRaw.bb != null ? String(positionsRaw.bb).slice(0, 16) : null,
+      },
+      finished: Boolean(tournamentRaw.finished),
+      championId: tournamentRaw.championId != null ? String(tournamentRaw.championId).slice(0, 16) : null,
+      log: (Array.isArray(tournamentRaw.log) ? tournamentRaw.log : []).slice(0, 20).map((entry) => ({
+        message: String(entry?.message ?? '').slice(0, 200),
+        type: String(entry?.type ?? 'info').slice(0, 16),
+        at: String(entry?.at ?? '').slice(0, 40),
+      })),
+    },
+    timer: {
+      index: Math.min(Math.max(0, Math.floor(numOr(timerRaw.index, 0))), BLIND_LEVELS.length - 1),
+      running: Boolean(timerRaw.running),
+      remainingMs: Math.max(0, numOr(timerRaw.remainingMs, 0)),
+      serverTargetEndMs: timerRaw.serverTargetEndMs == null || !Number.isFinite(Number(timerRaw.serverTargetEndMs))
+        ? null
+        : Number(timerRaw.serverTargetEndMs),
+      serverSnapshotAtMs: timerRaw.serverSnapshotAtMs == null || !Number.isFinite(Number(timerRaw.serverSnapshotAtMs))
+        ? null
+        : Number(timerRaw.serverSnapshotAtMs),
+    },
+    publishedSettlement: sync_sanitizeSettlement(source.publishedSettlement),
+    syncMeta,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 运行控制器：网络、轮询、退避与生命周期                                */
+/* ------------------------------------------------------------------ */
+function sync_buildQuery(endpoint, params) {
+  const pairs = Object.entries(params).map(([key, value]) => `${key}=${value}`);
+  return `${endpoint}?${pairs.join('&')}`;
+}
+
+function sync_getHeaders() {
+  return {
+    apikey: SYNC_API_KEY,
+    Accept: 'application/json',
+  };
+}
+
+function sync_writeHeaders() {
+  return {
+    apikey: SYNC_API_KEY,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates,return=minimal',
+  };
+}
+
+async function sync_request(url, {
+  method = 'GET',
+  headers = sync_getHeaders(),
+  body = null,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = SYNC_REQUEST_TIMEOUT_MS,
+  now = () => Date.now(),
+} = {}) {
+  const t0 = now();
+  let controller = null;
+  let timeoutHandle = null;
+  if (typeof AbortController === 'function') {
+    controller = new AbortController();
+    timeoutHandle = setTimeout(() => {
+      try { controller.abort(); } catch { /* ignore */ }
+    }, timeoutMs);
+    if (timeoutHandle && typeof timeoutHandle.unref === 'function') timeoutHandle.unref();
+  }
+  try {
+    if (typeof fetchImpl !== 'function') {
+      return { ok: false, status: 0, data: null, dateHeaderMs: null, t0, t1: now(), error: 'fetch-unavailable', timeout: false };
+    }
+    const response = await fetchImpl(url, {
+      method,
+      headers,
+      body: body == null ? undefined : JSON.stringify(body),
+      signal: controller ? controller.signal : undefined,
+      cache: 'no-store',
+    });
+    const t1 = now();
+    const dateHeaderRaw = response.headers && typeof response.headers.get === 'function'
+      ? response.headers.get('date')
+      : null;
+    let dateHeaderMs = null;
+    if (dateHeaderRaw != null) {
+      const parsed = Date.parse(dateHeaderRaw);
+      if (Number.isFinite(parsed)) dateHeaderMs = parsed;
+    }
+    let text = '';
+    try {
+      text = await response.text();
+    } catch {
+      text = '';
+    }
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        data,
+        dateHeaderMs,
+        t0,
+        t1,
+        error: `HTTP ${response.status}`,
+        timeout: false,
+      };
+    }
+    return { ok: true, status: response.status, data, dateHeaderMs, t0, t1, error: null, timeout: false };
+  } catch (error) {
+    const isTimeout = Boolean(error && (error.name === 'AbortError' || /abort/i.test(String(error.message || ''))));
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      dateHeaderMs: null,
+      t0,
+      t1: now(),
+      error: isTimeout ? 'timeout' : String(error?.message || error || 'network-error'),
+      timeout: isTimeout,
+    };
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
+}
+
+/**
+ * 创建同步控制器（host 或 guest）。
+ * 网络、时钟校准、轮询、退避、可见性生命周期都在此收敛；业务状态通过回调与外部交互。
+ */
+function createSyncController(opts = {}) {
+  const role = opts.role === 'guest' ? 'guest' : 'host';
+  const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
+  const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  let roomCode = normalizeRoomCode(opts.roomCode);
+  let running = false;
+  let destroyed = false;
+  let visible = typeof document !== 'undefined' ? !document.hidden : true;
+  let online = typeof navigator !== 'undefined' && navigator.onLine === false ? false : true;
+
+  let clockOffsetMs = Number.isFinite(Number(opts.initialOffsetMs)) ? Number(opts.initialOffsetMs) : null;
+  let clockCalibrated = clockOffsetMs != null;
+
+  const hostDeviceId = opts.hostDeviceId || `hd${sync_randomChars(9)}`;
+  const hostTabId = opts.hostTabId || `ht${sync_randomChars(7)}`;
+  let hostMeta = {
+    seq: 1,
+    joinOpen: true,
+    autoLockAfterRebuy: true,
+    createdAt: now(),
+    status: 'active',
+    closedAt: null,
+    autoLockTriggered: false,
+    ...(opts.initialHostMeta && typeof opts.initialHostMeta === 'object' ? opts.initialHostMeta : {}),
+  };
+  let hostMetaStore = opts.getHostMeta ? opts.getHostMeta() : null;
+  if (hostMetaStore && typeof hostMetaStore === 'object') hostMeta = { ...hostMeta, ...hostMetaStore };
+  let joinPollFailures = 0;
+  let pushFailures = 0;
+  let guestFailures = 0;
+  let pushing = false;
+  let pushQueued = false;
+  let suspended = false;
+  let closed = false;
+
+  let status = {
+    role,
+    connected: false,
+    state: 'idle',
+    lastSyncAt: null,
+    lastPushAt: null,
+    lastError: null,
+    retryDelayMs: 0,
+    offsetMs: clockOffsetMs,
+    joinOpen: hostMeta.joinOpen,
+    suspended: false,
+    closed: false,
+  };
+
+  const timers = {
+    pushDebounce: null,
+    pushRetry: null,
+    heartbeat: null,
+    joinPoll: null,
+    guestPoll: null,
+    guestRetry: null,
+    joinRetry: null,
+  };
+
+  function setTimer(name, fn, delay) {
+    if (timers[name]) clearTimeout(timers[name]);
+    timers[name] = setTimeout(() => {
+      timers[name] = null;
+      try { fn(); } catch (error) { if (typeof console !== 'undefined') console.error(error); }
+    }, delay);
+    if (timers[name] && typeof timers[name].unref === 'function') timers[name].unref();
+    return timers[name];
+  }
+
+  function clearTimer(name) {
+    if (timers[name]) {
+      clearTimeout(timers[name]);
+      timers[name] = null;
+    }
+  }
+
+  function emitStatus(patch = {}) {
+    status = { ...status, ...patch, offsetMs: clockOffsetMs, joinOpen: hostMeta.joinOpen, suspended, closed };
+    if (typeof opts.onStatus === 'function') {
+      try { opts.onStatus({ ...status }); } catch { /* ignore */ }
+    }
+  }
+
+  function tryCalibrate(result) {
+    if (!result || result.dateHeaderMs == null) return;
+    const sample = computeClockSample({
+      dateHeaderMs: result.dateHeaderMs,
+      t0: result.t0,
+      t1: result.t1,
+      calibrated: clockCalibrated,
+    });
+    if (!sample.ok) return;
+    const next = mergeClockOffset(clockOffsetMs, sample.offsetMs);
+    if (Number.isFinite(next)) {
+      clockOffsetMs = next;
+      clockCalibrated = true;
+      status.offsetMs = clockOffsetMs;
+    }
+  }
+
+  function hostRowUrl(rowId) {
+    return sync_buildQuery(SYNC_ENDPOINT, {
+      room_id: `eq.${encodeURIComponent(rowId)}`,
+      select: 'room_id,payload,updated_at',
+      limit: '1',
+    });
+  }
+
+  function hostJoinUrl() {
+    return sync_buildQuery(SYNC_ENDPOINT, {
+      room_id: `like.${encodeURIComponent(buildJoinPrefixFilter(roomCode))}`,
+      select: 'room_id,payload,updated_at',
+      limit: '50',
+    });
+  }
+
+  async function upsertRow(rowId, payload) {
+    const url = sync_buildQuery(SYNC_ENDPOINT, { on_conflict: 'room_id' });
+    const result = await sync_request(url, {
+      method: 'POST',
+      headers: sync_writeHeaders(),
+      body: {
+        room_id: rowId,
+        payload,
+        updated_at: new Date(now()).toISOString(),
+      },
+      fetchImpl,
+      now,
+    });
+    tryCalibrate(result);
+    return result;
+  }
+
+  /* ---------------- host：开房 / 推送 / 拉取报名 ---------------- */
+  function sync_getHostState() {
+    return typeof opts.getState === 'function' ? opts.getState() : null;
+  }
+
+  function sync_getLiveTimer() {
+    if (typeof opts.getLiveTimer === 'function') {
+      try {
+        const live = opts.getLiveTimer();
+        if (live && typeof live === 'object') return live;
+      } catch { /* fallback */ }
+    }
+    const state = sync_getHostState();
+    return state ? state.timer : null;
+  }
+
+  function sync_getSyncMeta() {
+    if (typeof opts.getSyncMeta === 'function') {
+      try { return sync_normalizeSyncMeta(opts.getSyncMeta()); } catch { /* fallback */ }
+    }
+    return { processedJoins: {}, kickedClients: {} };
+  }
+
+  function sync_persistHostMeta(patch = {}) {
+    hostMeta = { ...hostMeta, ...patch };
+    if (typeof opts.setHostMeta === 'function') {
+      try { opts.setHostMeta({ ...hostMeta, hostDeviceId, hostTabId }); } catch { /* ignore */ }
+    }
+    status.joinOpen = hostMeta.joinOpen;
+  }
+
+  function maybeAutoLock() {
+    if (role !== 'host' || closed || hostMeta.status === 'closed') return false;
+    if (!hostMeta.autoLockAfterRebuy || !hostMeta.joinOpen || hostMeta.autoLockTriggered) return false;
+    const state = sync_getHostState();
+    if (!state) return false;
+    const index = Number(state.timer?.index ?? 0);
+    if (state.finished || index >= 4) {
+      sync_persistHostMeta({ joinOpen: false, autoLockTriggered: true });
+      emitStatus({ state: 'active' });
+      if (typeof opts.onAutoLock === 'function') {
+        try { opts.onAutoLock(); } catch { /* ignore */ }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function buildCurrentSnapshot() {
+    const state = sync_getHostState();
+    if (!state) return null;
+    const liveTimer = sync_getLiveTimer();
+    const seq = Math.max(1, Math.floor(Number(hostMeta.seq) || 1) + 1);
+    sync_persistHostMeta({ seq });
+    return buildRoomSnapshot(state, {
+      roomCode,
+      seq,
+      hostDeviceId,
+      hostTabId,
+      createdAt: hostMeta.createdAt,
+      joinOpen: hostMeta.joinOpen,
+      autoLockAfterRebuy: hostMeta.autoLockAfterRebuy,
+      status: hostMeta.status,
+      closedAt: hostMeta.closedAt,
+      nowMs: now(),
+      serverOffsetMs: clockOffsetMs || 0,
+      timer: liveTimer,
+      syncMeta: sync_getSyncMeta(),
+      publishedSettlement: state.publishedSettlement,
+    });
+  }
+
+  async function hostPushNow() {
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return { ok: false, skipped: true };
+    if (pushing) {
+      pushQueued = true;
+      return { ok: false, queued: true };
+    }
+    pushing = true;
+    pushQueued = false;
+    let result = { ok: false };
+    try {
+      maybeAutoLock();
+      const snapshot = buildCurrentSnapshot();
+      if (!snapshot) return { ok: false, error: 'no-state' };
+      result = await upsertRow(buildRoomRowId(roomCode), snapshot);
+      if (result.ok) {
+        pushFailures = 0;
+        emitStatus({
+          connected: true,
+          state: suspended ? 'suspended' : closed ? 'closed' : 'active',
+          lastPushAt: now(),
+          lastError: null,
+          retryDelayMs: 0,
+        });
+      } else {
+        pushFailures += 1;
+        const delay = Math.min(12000, 3000 * 2 ** (pushFailures - 1));
+        emitStatus({ connected: false, state: 'retrying', lastError: result.error || 'push-failed', retryDelayMs: delay });
+        scheduleHostPushRetry(delay);
+        if (typeof opts.onError === 'function') {
+          try { opts.onError(result.error || 'push-failed'); } catch { /* ignore */ }
+        }
+      }
+    } finally {
+      pushing = false;
+      if (pushQueued && running && !suspended && !closed) {
+        pushQueued = false;
+        scheduleHostPush(0);
+      }
+    }
+    return result;
+  }
+
+  function scheduleHostPushRetry(delay) {
+    if (role !== 'host' || !running || suspended || closed) return;
+    if (timers.pushRetry) return;
+    setTimer('pushRetry', () => {
+      hostPushNow();
+    }, delay);
+  }
+
+  function scheduleHostPush(delay = 300) {
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return;
+    if (visible === false) return;
+    maybeAutoLock();
+    if (timers.pushDebounce && delay > 0) return;
+    setTimer('pushDebounce', () => {
+      hostPushNow();
+    }, Math.max(0, delay));
+  }
+
+  function scheduleHostHeartbeat() {
+    clearTimer('heartbeat');
+    if (role !== 'host' || !running || suspended || closed) return;
+    setTimer('heartbeat', () => {
+      if (!running || suspended || closed || visible === false) {
+        scheduleHostHeartbeat();
+        return;
+      }
+      const live = sync_getLiveTimer();
+      if (live && live.running) hostPushNow();
+      scheduleHostHeartbeat();
+    }, 25000);
+  }
+
+  function hostProcessJoinRows(rows) {
+    const state = sync_getHostState();
+    if (!state) return;
+    const result = reconcileJoinRequests({
+      state,
+      syncMeta: sync_getSyncMeta(),
+      joinRows: Array.isArray(rows) ? rows : [],
+      roomCode,
+      nowMs: now(),
+      joinOpen: hostMeta.joinOpen,
+      maxPlayers: state.settings?.maxPlayers,
+    });
+    if (!result.changed) return;
+    if (result.stateChanged && typeof opts.applyReconciledState === 'function') {
+      try { opts.applyReconciledState(result.state); } catch { /* ignore */ }
+    }
+    if (result.metaChanged && typeof opts.setSyncMeta === 'function') {
+      try { opts.setSyncMeta(result.syncMeta); } catch { /* ignore */ }
+    }
+    if (typeof opts.onJoinDecisions === 'function') {
+      try { opts.onJoinDecisions(result.decisions); } catch { /* ignore */ }
+    }
+    hostPushNow();
+  }
+
+  async function hostPollJoins() {
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return;
+    if (!visible || !online) {
+      scheduleHostJoinPoll();
+      return;
+    }
+    maybeAutoLock();
+    const result = await sync_request(hostJoinUrl(), { fetchImpl, now });
+    if (!running || suspended || closed) return;
+    tryCalibrate(result);
+    if (result.ok) {
+      joinPollFailures = 0;
+      const rows = Array.isArray(result.data) ? result.data : [];
+      hostProcessJoinRows(rows);
+      emitStatus({ connected: true, lastSyncAt: now(), lastError: null, retryDelayMs: 0 });
+    } else {
+      joinPollFailures += 1;
+      emitStatus({
+        connected: false,
+        state: 'retrying',
+        lastError: result.error || 'join-poll-failed',
+        retryDelayMs: Math.min(12000, 3000 * 2 ** (joinPollFailures - 1)),
+      });
+    }
+    scheduleHostJoinPoll();
+  }
+
+  function hostJoinPollDelay() {
+    const state = sync_getHostState();
+    if (joinPollFailures > 0) return Math.min(12000, 3000 * 2 ** (joinPollFailures - 1));
+    if (state?.finished) return 0;
+    if (hostMeta.joinOpen) return 2500;
+    return 10000;
+  }
+
+  function scheduleHostJoinPoll() {
+    clearTimer('joinPoll');
+    if (role !== 'host' || !running || suspended || closed || !roomCode) return;
+    const delay = hostJoinPollDelay();
+    if (!delay) return;
+    setTimer('joinPoll', () => { hostPollJoins(); }, delay);
+  }
+
+  async function claimRoom(maxAttempts = 5) {
+    if (role !== 'host') return { ok: false, error: '仅局主可开房' };
+    let lastError = null;
+    for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt += 1) {
+      const candidate = generateRoomCode();
+      const result = await sync_request(hostRowUrl(buildRoomRowId(candidate)), { fetchImpl, now });
+      if (!result.ok) {
+        lastError = result.error || 'network-error';
+        return { ok: false, error: lastError };
+      }
+      tryCalibrate(result);
+      const rows = Array.isArray(result.data) ? result.data : [];
+      const existing = rows[0] || null;
+      let occupied = false;
+      if (existing) {
+        const payload = existing.payload && typeof existing.payload === 'object' ? existing.payload : {};
+        const updatedMs = typeof existing.updated_at === 'number' ? existing.updated_at : Date.parse(String(existing.updated_at || ''));
+        const expired = Number.isFinite(updatedMs) && now() - updatedMs > SYNC_ROOM_TTL_MS;
+        if (payload.status !== 'closed' && !expired) occupied = true;
+      }
+      if (!occupied) {
+        roomCode = candidate;
+        sync_persistHostMeta({
+          seq: 1,
+          joinOpen: true,
+          autoLockAfterRebuy: true,
+          autoLockTriggered: false,
+          createdAt: now(),
+          status: 'active',
+          closedAt: null,
+        });
+        emitStatus({ state: 'active', connected: true, lastError: null });
+        return { ok: true, roomCode, offsetMs: clockOffsetMs };
+      }
+    }
+    return { ok: false, error: lastError || '房间码生成冲突，请重试' };
+  }
+
+  async function hostCloseRoom() {
+    if (role !== 'host') return { ok: false, error: '仅局主可关房' };
+    if (!roomCode) return { ok: false, error: '尚未开启房间' };
+    const seq = Math.max(1, Math.floor(Number(hostMeta.seq) || 1) + 1);
+    sync_persistHostMeta({ status: 'closed', joinOpen: false, closedAt: now(), seq });
+    const state = sync_getHostState();
+    const snapshot = state
+      ? buildRoomSnapshot(state, {
+        roomCode,
+        seq,
+        hostDeviceId,
+        hostTabId,
+        createdAt: hostMeta.createdAt,
+        joinOpen: false,
+        autoLockAfterRebuy: hostMeta.autoLockAfterRebuy,
+        status: 'closed',
+        closedAt: hostMeta.closedAt,
+        nowMs: now(),
+        serverOffsetMs: clockOffsetMs || 0,
+        timer: sync_getLiveTimer(),
+        syncMeta: sync_getSyncMeta(),
+        publishedSettlement: state.publishedSettlement,
+      })
+      : { v: 2, type: 'room', roomCode, status: 'closed', joinOpen: false, seq, closedAt: hostMeta.closedAt };
+    const result = await upsertRow(buildRoomRowId(roomCode), snapshot);
+    closed = true;
+    stop();
+    return result.ok ? { ok: true } : { ok: false, error: result.error || 'close-failed' };
+  }
+
+  function hostSetJoinOpen(open) {
+    if (role !== 'host' || hostMeta.status === 'closed') return;
+    sync_persistHostMeta({ joinOpen: Boolean(open) });
+    emitStatus({ state: 'active' });
+    if (open) clearTimer('joinPoll');
+    scheduleHostPush(0);
+    scheduleHostJoinPoll();
+  }
+
+  function hostResetForNewGame() {
+    if (role !== 'host' || closed) return;
+    sync_persistHostMeta({ joinOpen: true, autoLockTriggered: false, autoLockAfterRebuy: true });
+    emitStatus({ state: 'active' });
+    clearTimer('joinPoll');
+    scheduleHostPush(0);
+    scheduleHostJoinPoll();
+  }
+
+  function hostKickFold(meta, clientId) {
+    const normalized = sync_normalizeSyncMeta(meta);
+    if (!isValidClientId(clientId)) return normalized;
+    const lastSeq = Number(normalized.processedJoins[clientId]?.lastSeq) || 0;
+    normalized.kickedClients[clientId] = {
+      minJoinSeq: lastSeq + 1,
+      kickedAt: now(),
+      reason: 'kicked',
+    };
+    return normalized;
+  }
+
+  /* ---------------- guest：轮询主状态 / 提交报名行 ---------------- */
+  let pendingJoin = null;
+  let joinSending = false;
+  let joinFailures = 0;
+
+  function guestRowUrl() {
+    return hostRowUrl(buildRoomRowId(roomCode));
+  }
+
+  function guestEmitPayload(data) {
+    const rows = Array.isArray(data) ? data : [];
+    const row = rows[0] || null;
+    if (!row || !row.payload) return { ok: false, empty: true };
+    const payload = sanitizeRemoteRoomPayload(row.payload, { expectedRoomCode: roomCode });
+    if (!payload) return { ok: false, invalid: true };
+    if (typeof opts.onRoomPayload === 'function') {
+      try { opts.onRoomPayload(payload); } catch { /* ignore */ }
+    }
+    return { ok: true, payload };
+  }
+
+  async function guestPollNow() {
+    if (role !== 'guest' || !running || destroyed || closed || !roomCode) return;
+    if (!visible || !online) {
+      scheduleGuestPoll();
+      return;
+    }
+    const result = await sync_request(guestRowUrl(), { fetchImpl, now });
+    if (!running || destroyed) return;
+    tryCalibrate(result);
+    if (result.ok) {
+      const emitted = guestEmitPayload(result.data);
+      if (emitted.ok) {
+        guestFailures = 0;
+        if (emitted.payload.status === 'closed') {
+          closed = true;
+          emitStatus({ connected: true, state: 'closed', lastSyncAt: now(), lastError: null, retryDelayMs: 0, closed: true });
+          clearTimer('guestPoll');
+          clearTimer('guestRetry');
+          return;
+        }
+        emitStatus({ connected: true, state: 'active', lastSyncAt: now(), lastError: null, retryDelayMs: 0 });
+        scheduleGuestPoll();
+        return;
+      }
+      emitStatus({
+        connected: true,
+        state: 'waiting',
+        lastSyncAt: now(),
+        lastError: emitted.empty ? '等待局主推送房间数据' : '房间数据格式异常',
+        retryDelayMs: 3000,
+      });
+      scheduleGuestPoll(3000);
+      return;
+    }
+    guestFailures += 1;
+    const delay = Math.min(12000, 3000 * 2 ** (guestFailures - 1));
+    emitStatus({ connected: false, state: 'retrying', lastError: result.error || 'poll-failed', retryDelayMs: delay });
+    scheduleGuestPoll(delay);
+  }
+
+  function scheduleGuestPoll(delayMs = null) {
+    clearTimer('guestPoll');
+    if (role !== 'guest' || !running || destroyed || closed) return;
+    if (!visible || !online) return;
+    const delay = Number.isFinite(delayMs)
+      ? delayMs
+      : guestFailures > 0
+        ? Math.min(12000, 3000 * 2 ** (guestFailures - 1))
+        : 3000;
+    setTimer('guestPoll', () => { guestPollNow(); }, delay);
+  }
+
+  function scheduleGuestJoinRetry(delay) {
+    if (role !== 'guest' || !running || destroyed || !pendingJoin) return;
+    if (timers.joinRetry) return;
+    setTimer('joinRetry', () => {
+      sendPendingJoin();
+    }, delay);
+  }
+
+  async function sendPendingJoin() {
+    if (role !== 'guest' || !pendingJoin || joinSending || !roomCode) return { ok: false, error: 'no-join' };
+    joinSending = true;
+    const payload = pendingJoin;
+    try {
+      const rowId = buildJoinRowId(roomCode, payload.clientId);
+      const result = await upsertRow(rowId, payload);
+      if (result.ok) {
+        if (pendingJoin === payload) pendingJoin = null;
+        joinFailures = 0;
+        emitStatus({ connected: true, lastError: null, retryDelayMs: 0, lastPushAt: now() });
+        if (typeof opts.onJoinSubmitted === 'function') {
+          try { opts.onJoinSubmitted(payload); } catch { /* ignore */ }
+        }
+        return { ok: true };
+      }
+      joinFailures += 1;
+      const delay = Math.min(12000, 3000 * 2 ** (joinFailures - 1));
+      emitStatus({ connected: false, state: 'retrying', lastError: result.error || 'join-failed', retryDelayMs: delay });
+      scheduleGuestJoinRetry(delay);
+      return { ok: false, error: result.error || 'join-failed', retryDelayMs: delay };
+    } finally {
+      joinSending = false;
+    }
+  }
+
+  function submitJoin({ nickname, joinSeq } = {}) {
+    if (role !== 'guest' || !roomCode) return Promise.resolve({ ok: false, error: '尚未进入房间' });
+    if (closed) return Promise.resolve({ ok: false, error: '房间已关闭' });
+    const clean = sanitizeNickname(nickname);
+    if (!clean) return Promise.resolve({ ok: false, error: '请输入 1-12 字昵称' });
+    const seq = Math.max(1, Math.floor(Number(joinSeq) || 1));
+    const payload = {
+      v: 2,
+      type: 'join',
+      roomCode,
+      clientId: opts.clientId,
+      nickname: clean,
+      joinSeq: seq,
+      requestedAt: now(),
+    };
+    pendingJoin = payload;
+    joinFailures = 0;
+    clearTimer('joinRetry');
+    return sendPendingJoin();
+  }
+
+  /* ---------------- 生命周期 ---------------- */
+  function onVisibilityChange() {
+    visible = !document.hidden;
+    if (!running) return;
+    if (!visible) {
+      clearTimer('guestPoll');
+      clearTimer('guestRetry');
+      clearTimer('pushDebounce');
+      clearTimer('pushRetry');
+      clearTimer('joinPoll');
+      clearTimer('heartbeat');
+      emitStatus({ state: 'paused' });
+      return;
+    }
+    if (role === 'guest') {
+      guestFailures = 0;
+      guestPollNow();
+    } else {
+      joinPollFailures = 0;
+      hostPushNow();
+      hostPollJoins();
+      scheduleHostHeartbeat();
+    }
+  }
+
+  function onOnline() {
+    online = true;
+    if (!running) return;
+    if (role === 'guest') {
+      guestFailures = 0;
+      if (pendingJoin) sendPendingJoin();
+      guestPollNow();
+    } else {
+      joinPollFailures = 0;
+      pushFailures = 0;
+      hostPushNow();
+      hostPollJoins();
+    }
+  }
+
+  function onOffline() {
+    online = false;
+    if (!running) return;
+    emitStatus({ connected: false, state: 'offline', lastError: '网络已断开，恢复后自动重连' });
+  }
+
+  function onStorage(event) {
+    if (role !== 'host' || !event || event.key !== sync_HOST_TAB_KEY || !event.newValue) return;
+    try {
+      const data = JSON.parse(event.newValue);
+      if (data && data.roomCode === roomCode && data.tabId && data.tabId !== hostTabId) {
+        suspended = true;
+        clearTimer('pushDebounce');
+        clearTimer('pushRetry');
+        clearTimer('heartbeat');
+        clearTimer('joinPoll');
+        emitStatus({ state: 'suspended', lastError: '检测到另一标签页接管控场，本页已暂停同步', suspended: true });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function claimHostTab() {
+    if (role !== 'host' || typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(sync_HOST_TAB_KEY, JSON.stringify({ roomCode, tabId: hostTabId, at: now() }));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function start() {
+    if (running || destroyed || !roomCode) return;
+    running = true;
+    emitStatus({ state: 'active', connected: Boolean(clockCalibrated) });
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+      window.addEventListener('storage', onStorage);
+    }
+    if (role === 'host') {
+      claimHostTab();
+      hostPushNow();
+      scheduleHostJoinPoll();
+      scheduleHostHeartbeat();
+      if (typeof opts.onStarted === 'function') {
+        try { opts.onStarted(); } catch { /* ignore */ }
+      }
+    } else {
+      guestPollNow();
+    }
+  }
+
+  function stop() {
+    running = false;
+    for (const name of Object.keys(timers)) clearTimer(name);
+    if (typeof document !== 'undefined' && document.removeEventListener) {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (typeof window !== 'undefined' && window.removeEventListener) {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('storage', onStorage);
+    }
+    emitStatus({ state: closed ? 'closed' : 'stopped' });
+  }
+
+  function destroy() {
+    stop();
+    destroyed = true;
+  }
+
+  return {
+    role,
+    getRoomCode: () => roomCode,
+    getHostDeviceId: () => hostDeviceId,
+    getHostTabId: () => hostTabId,
+    getClockOffset: () => clockOffsetMs,
+    getStatus: () => ({ ...status }),
+    getHostMeta: () => ({ ...hostMeta, hostDeviceId, hostTabId }),
+    getPendingJoin: () => pendingJoin,
+    start,
+    stop,
+    destroy,
+    claimRoom,
+    closeRoom: hostCloseRoom,
+    setJoinOpen: hostSetJoinOpen,
+    resetForNewGame: hostResetForNewGame,
+    schedulePush: scheduleHostPush,
+    pushNow: hostPushNow,
+    pollJoinsNow: hostPollJoins,
+    pollNow: () => (role === 'guest' ? guestPollNow() : hostPollJoins()),
+    submitJoin,
+    kickFold: hostKickFold,
+    _internals: {
+      hostJoinUrl,
+      hostRowUrl,
+      guestRowUrl,
+      upsertRow,
+      tryCalibrate,
+      sync_request,
+    },
+  };
+}
+
+/** 便于页面构造二维码链接。 */
+function buildRoomUrl(roomCode, baseUrl = ONLINE_APP_URL) {
+  const code = normalizeRoomCode(roomCode);
+  if (!code) return baseUrl;
+  const base = String(baseUrl || ONLINE_APP_URL);
+  return `${base}${base.includes('?') ? '&' : '?'}room=${code}`;
+}
+
+
 /* ==== js/store.js ==== */
 /**
  * 单一状态仓库 + 订阅 + localStorage 持久化 + 快照式 Undo。
@@ -2978,6 +5360,7 @@ function createInitialState(overrides = {}) {
     nextPlayerId: 1,
     nextSeat: 1,
     log: [],
+    publishedSettlement: null,
     ...overrides,
   };
 }
@@ -3004,6 +5387,52 @@ function sanitizeSettings(raw) {
   return merged;
 }
 
+function sanitizePlayers(rawPlayers) {
+  const players = Array.isArray(rawPlayers) ? rawPlayers : [];
+  return players
+    .filter((player) => player && typeof player === 'object')
+    .slice(0, 10)
+    .map((player, index) => {
+      const clean = {
+        id: String(player.id || `p${index + 1}`),
+        name: String(player.name || `玩家 ${index + 1}`).slice(0, 24),
+        seat: Math.max(1, Math.floor(Number(player.seat) || index + 1)),
+        rebuys: Math.max(0, Math.floor(Number(player.rebuys) || 0)),
+        eliminated: Boolean(player.eliminated),
+        place: Number.isInteger(player.place) && player.place >= 1 ? player.place : null,
+      };
+      if (typeof player.clientId === 'string' && /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/.test(player.clientId)) {
+        clean.clientId = player.clientId;
+      }
+      if (player.source === 'qr' || player.source === 'manual' || player.source === 'host') {
+        clean.source = player.source;
+      }
+      return clean;
+    });
+}
+
+function sanitizeTimer(raw, base) {
+  const timer = {
+    ...base,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+  };
+  timer.index = Math.min(
+    Math.max(0, Number.isInteger(timer.index) ? timer.index : 0),
+    BLIND_LEVELS.length - 1,
+  );
+  timer.remainingMs = Math.max(0, Number(timer.remainingMs) || 0);
+  timer.running = Boolean(timer.running);
+  timer.targetEndTime =
+    timer.targetEndTime == null ? null : Number(timer.targetEndTime) || null;
+  return timer;
+}
+
+function sanitizePublishedSettlement(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.mode !== 'A' && raw.mode !== 'B') return null;
+  return clone(raw);
+}
+
 function sanitizeState(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('状态格式错误');
   if (Number(raw.version) !== STATE_VERSION) throw new Error('状态版本不匹配');
@@ -3014,37 +5443,16 @@ function sanitizeState(raw) {
     friends: Array.isArray(raw.friends)
       ? [...new Set(raw.friends.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 24)))].slice(0, 60)
       : [],
-    timer: {
-      ...base.timer,
-      ...(raw.timer && typeof raw.timer === 'object' ? raw.timer : {}),
-    },
+    timer: sanitizeTimer(raw.timer, base.timer),
     finished: Boolean(raw.finished),
     championId: raw.championId != null ? String(raw.championId) : null,
     positions: { btn: null, sb: null, bb: null, ...(raw.positions || {}) },
     log: Array.isArray(raw.log) ? raw.log.slice(0, 100) : [],
     nextPlayerId: Math.max(1, Math.floor(Number(raw.nextPlayerId) || 1)),
     nextSeat: Math.max(1, Math.floor(Number(raw.nextSeat) || 1)),
+    publishedSettlement: sanitizePublishedSettlement(raw.publishedSettlement),
   };
-  const players = Array.isArray(raw.players) ? raw.players : [];
-  state.players = players
-    .filter((player) => player && typeof player === 'object')
-    .slice(0, 10)
-    .map((player, index) => ({
-      id: String(player.id || `p${index + 1}`),
-      name: String(player.name || `玩家 ${index + 1}`).slice(0, 24),
-      seat: Math.max(1, Math.floor(Number(player.seat) || index + 1)),
-      rebuys: Math.max(0, Math.floor(Number(player.rebuys) || 0)),
-      eliminated: Boolean(player.eliminated),
-      place: Number.isInteger(player.place) && player.place >= 1 ? player.place : null,
-    }));
-  state.timer.index = Math.min(
-    Math.max(0, Number.isInteger(state.timer.index) ? state.timer.index : 0),
-    BLIND_LEVELS.length - 1,
-  );
-  state.timer.remainingMs = Math.max(0, Number(state.timer.remainingMs) || 0);
-  state.timer.running = Boolean(state.timer.running);
-  state.timer.targetEndTime =
-    state.timer.targetEndTime == null ? null : Number(state.timer.targetEndTime) || null;
+  state.players = sanitizePlayers(raw.players);
   state.nextPlayerId = Math.max(
     state.nextPlayerId,
     ...state.players.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
@@ -3163,6 +5571,14 @@ function createStore({
     state.log = state.log.slice(0, 100);
   }
 
+  /** 赛况变动后旧账单立即失效，避免观众手机继续显示修改前的过期账单。 */
+  function invalidatePublishedSettlement() {
+    if (state.publishedSettlement == null) return false;
+    state.publishedSettlement = null;
+    log('赛况已变动，自动清除已发布结算账单');
+    return true;
+  }
+
   const api = {
     getState() {
       return state;
@@ -3183,7 +5599,7 @@ function createStore({
       schedulePersist(true);
     },
 
-    addPlayer(rawName) {
+    addPlayer(rawName, opts = {}) {
       if (state.finished) return { ok: false, error: '比赛已封冠，请先重置本局' };
       if (state.players.length >= state.settings.maxPlayers) {
         return { ok: false, error: `最多 ${state.settings.maxPlayers} 人` };
@@ -3196,7 +5612,7 @@ function createStore({
         name = `${baseName || fallback} (${suffix})`;
         suffix += 1;
       }
-      pushUndo('添加玩家');
+      if (!(opts && opts.silentUndo)) pushUndo('添加玩家');
       const seat = state.nextSeat;
       const player = {
         id: `p${state.nextPlayerId}`,
@@ -3206,15 +5622,47 @@ function createStore({
         eliminated: false,
         place: null,
       };
+      if (opts && typeof opts.clientId === 'string' && /^c[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/.test(opts.clientId)) {
+        player.clientId = opts.clientId;
+      }
+      if (opts && (opts.source === 'qr' || opts.source === 'manual' || opts.source === 'host')) {
+        player.source = opts.source;
+      }
       state.nextPlayerId += 1;
       state.nextSeat += 1;
       state.players.push(player);
       state.players.sort((a, b) => a.seat - b.seat);
       if (!state.settings.hostId) state.settings.hostId = player.id;
       api.addFriend(name);
-      log(`${name} 入座 ${seat} 号位`);
+      log(`${name} 入座 ${seat} 号位${player.source === 'qr' ? '（扫码）' : ''}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player };
+    },
+
+    renamePlayer(id, rawName) {
+      const player = state.players.find((item) => item.id === id);
+      if (!player) return { ok: false, error: '找不到该玩家' };
+      if (state.finished) return { ok: false, error: '比赛已结束，不能改名' };
+      const baseName = String(rawName ?? '').trim().slice(0, 24);
+      if (!baseName) return { ok: false, error: '昵称不能为空' };
+      if (baseName === player.name) {
+        return { ok: true, player, name: player.name, unchanged: true };
+      }
+      let name = baseName;
+      let suffix = 2;
+      while (state.players.some((item) => item.id !== id && item.name === name)) {
+        name = `${baseName} (${suffix})`;
+        suffix += 1;
+      }
+      pushUndo('改名');
+      const oldName = player.name;
+      player.name = name;
+      api.addFriend(name);
+      log(`${oldName} 改名为 ${name}`);
+      invalidatePublishedSettlement();
+      emit();
+      return { ok: true, player, name, renamedFrom: oldName };
     },
 
     addPlayers(names) {
@@ -3248,6 +5696,7 @@ function createStore({
       state.settings.hostId = state.players[0].id;
       for (const player of state.players) api.addFriend(player.name);
       log(`录入 ${state.players.length} 名玩家`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, players: state.players };
     },
@@ -3265,6 +5714,7 @@ function createStore({
       state.finished = false;
       state.championId = null;
       log(`移除玩家 ${player.name}`);
+      invalidatePublishedSettlement();
       emit();
       return { ok: true };
     },
@@ -3327,6 +5777,7 @@ function createStore({
       pushUndo(`重买 ${player.name}`);
       player.rebuys += 1;
       log(`${player.name} 重买第 ${player.rebuys} 次（+${state.settings.buyIn} 元）`, 'rebuy');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, player, gate };
     },
@@ -3352,6 +5803,7 @@ function createStore({
         state.championId = champion.id;
         log(`${champion.name} 自动封冠，比赛结束`, 'champion');
       }
+      invalidatePublishedSettlement();
       emit();
       return {
         ok: true,
@@ -3369,18 +5821,42 @@ function createStore({
       const entry = undoStack.pop();
       if (!entry) return { ok: false, error: '没有可撤销的操作' };
       const snapshot = entry.snapshot;
+      const currentPlayers = Array.isArray(state.players) ? state.players : [];
+      const snapshotPlayers = Array.isArray(snapshot.players) ? snapshot.players : [];
+      const snapshotIds = new Set(snapshotPlayers.map((player) => player.id));
+      const snapshotClients = new Set(
+        snapshotPlayers.map((player) => player.clientId).filter(Boolean),
+      );
+      // 撤销只回滚局主自己的操作，期间刚扫码入座的新玩家必须保留，避免被快照吞掉。
+      const preservedQr = currentPlayers.filter((player) => (
+        player
+        && player.source === 'qr'
+        && !snapshotIds.has(player.id)
+        && !(player.clientId && snapshotClients.has(player.clientId))
+      ));
+      const restoredPlayers = [...snapshotPlayers, ...preservedQr].sort((a, b) => a.seat - b.seat);
       state.settings = snapshot.settings;
-      state.players = snapshot.players;
+      state.players = restoredPlayers;
       state.friends = snapshot.friends;
       state.positions = snapshot.positions;
       state.finished = snapshot.finished;
       state.championId = snapshot.championId;
-      state.nextPlayerId = snapshot.nextPlayerId;
-      state.nextSeat = snapshot.nextSeat;
+      state.nextPlayerId = Math.max(
+        Number(snapshot.nextPlayerId) || 1,
+        ...restoredPlayers.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+      );
+      state.nextSeat = Math.max(
+        Number(snapshot.nextSeat) || 1,
+        ...restoredPlayers.map((player) => player.seat + 1),
+      );
       state.log = snapshot.log;
+      invalidatePublishedSettlement();
       log(`撤销：${entry.label}`);
+      if (preservedQr.length) {
+        log(`撤销已保留期间新扫码入座的 ${preservedQr.map((player) => player.name).join('、')}`);
+      }
       emit();
-      return { ok: true, label: entry.label };
+      return { ok: true, label: entry.label, preservedQr: preservedQr.map((player) => player.id) };
     },
 
     updateSettings(patch = {}) {
@@ -3413,6 +5889,7 @@ function createStore({
         state.settings.hostId = state.players[0]?.id || null;
       }
       log('更新比赛设置');
+      invalidatePublishedSettlement();
       emit();
       return { ok: true, settings: state.settings };
     },
@@ -3453,6 +5930,82 @@ function createStore({
       return { ok: true };
     },
 
+    setPublishedSettlement(payload) {
+      const clean = sanitizePublishedSettlement(payload);
+      if (!clean) return { ok: false, error: '无效的结算数据' };
+      const unchanged = state.publishedSettlement && JSON.stringify(state.publishedSettlement) === JSON.stringify(clean);
+      state.publishedSettlement = clean;
+      if (!unchanged) log('发布结算账单', 'settle');
+      emit();
+      return { ok: true, settlement: state.publishedSettlement, unchanged: Boolean(unchanged) };
+    },
+
+    clearPublishedSettlement() {
+      const had = state.publishedSettlement != null;
+      state.publishedSettlement = null;
+      if (had) log('清除已发布结算账单');
+      emit();
+      return { ok: true };
+    },
+
+    /**
+     * 应用远端快照：既接受云端房间 payload（tournament/timer/publishedSettlement），
+     * 也接受完整 state（局主合并扫码报名后的结果）。观众模式使用 persist:false 的纯内存 store。
+     */
+    applyRemoteSnapshot(snapshot) {
+      if (!snapshot || typeof snapshot !== 'object') return { ok: false, error: '无效快照' };
+      const source = snapshot.tournament && typeof snapshot.tournament === 'object'
+        ? snapshot.tournament
+        : snapshot;
+      if (source.settings && typeof source.settings === 'object') {
+        state.settings = sanitizeSettings(source.settings);
+      }
+      if (Array.isArray(source.players)) {
+        state.players = sanitizePlayers(source.players);
+        state.players.sort((a, b) => a.seat - b.seat);
+      }
+      if (Array.isArray(source.friends)) {
+        state.friends = [...new Set(source.friends.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 24)))].slice(0, 60);
+      }
+      if (source.positions && typeof source.positions === 'object') {
+        state.positions = { btn: null, sb: null, bb: null, ...source.positions };
+      }
+      if (source.finished != null) state.finished = Boolean(source.finished);
+      if (source.championId !== undefined) {
+        state.championId = source.championId != null ? String(source.championId) : null;
+      }
+      if (Array.isArray(source.log)) state.log = clone(source.log).slice(0, 100);
+      const remoteTimer = snapshot.timer && typeof snapshot.timer === 'object'
+        ? snapshot.timer
+        : source.timer;
+      if (remoteTimer && typeof remoteTimer === 'object') {
+        state.timer = sanitizeTimer(remoteTimer, createInitialState().timer);
+      }
+      if (snapshot.publishedSettlement !== undefined) {
+        state.publishedSettlement = sanitizePublishedSettlement(snapshot.publishedSettlement);
+      }
+      if (snapshot.publishedSettlement === undefined && source.publishedSettlement !== undefined) {
+        state.publishedSettlement = sanitizePublishedSettlement(source.publishedSettlement);
+      }
+      const parsedNextPlayer = Math.max(1, Math.floor(Number(source.nextPlayerId) || 0));
+      const parsedNextSeat = Math.max(1, Math.floor(Number(source.nextSeat) || 0));
+      state.nextPlayerId = Math.max(
+        parsedNextPlayer || 1,
+        state.nextPlayerId || 1,
+        ...state.players.map((player) => Number(String(player.id).replace(/\D/g, '')) + 1 || 1),
+      );
+      state.nextSeat = Math.max(
+        parsedNextSeat || 1,
+        state.nextSeat || 1,
+        ...state.players.map((player) => player.seat + 1),
+      );
+      if (!state.players.some((player) => player.id === state.settings.hostId)) {
+        state.settings.hostId = state.players[0]?.id || null;
+      }
+      emit();
+      return { ok: true };
+    },
+
     cleanup() {
       if (persistTimer != null) {
         clearTimeout(persistTimer);
@@ -3478,6 +6031,8 @@ function createStore({
 
 
 
+
+
 /* ------------------------------------------------------------------ */
 /* DOM 快捷访问                                                          */
 /* ------------------------------------------------------------------ */
@@ -3487,6 +6042,19 @@ const el = {
   tournamentName: qs('#tournamentName'),
   topMeta: qs('#topMeta'),
   statusPill: qs('#statusPill'),
+  btnRoom: qs('#btnRoom'),
+  guestBar: qs('#guestBar'),
+  guestBarRoleWrap: qs('#guestBarRoleWrap'),
+  guestBarRoom: qs('#guestBarRoom'),
+  guestBarRole: qs('#guestBarRole'),
+  guestBarSync: qs('#guestBarSync'),
+  guestSoundToggle: qs('#guestSoundToggle'),
+  btnGuestExit: qs('#btnGuestExit'),
+  guestQuickJoinBar: qs('#guestQuickJoinBar'),
+  guestQuickJoinText: qs('#guestQuickJoinText'),
+  btnGuestQuickJoin: qs('#btnGuestQuickJoin'),
+  guestJoinCard: qs('#guestJoinCard'),
+  guestSettleView: qs('#guestSettleView'),
   btnSettings: qs('#btnSettings'),
   btnSeats: qs('#btnSeats'),
   btnRules: qs('#btnRules'),
@@ -3582,6 +6150,10 @@ const el = {
   confirmTitle: qs('#confirmTitle'),
   confirmMessage: qs('#confirmMessage'),
   confirmOk: qs('#confirmOk'),
+  roomModal: qs('#roomModal'),
+  roomModalCard: qs('#roomModalCard'),
+  roomModalBody: qs('#roomModalBody'),
+  roomModalTitle: qs('#roomModalTitle'),
 };
 
 /* ------------------------------------------------------------------ */
@@ -3659,12 +6231,202 @@ function isTyping(target) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 状态与计时                                                            */
+/* 角色识别 / 存储隔离 / 同步运行时                                       */
 /* ------------------------------------------------------------------ */
-const store = createStore();
+const GUEST_CLIENT_KEY = 'poker-sng/client-id';
+const GUEST_NICK_KEY = 'poker-sng/guest-nickname';
+const GUEST_SOUND_KEY = 'poker-sng/guest-sound';
+const HOST_ROOM_KEY = 'poker-sng/host-room';
+const OFFLINE_SINGLE = Boolean(
+  (typeof window !== 'undefined' && window.__OFFLINE_SINGLE__)
+  || (typeof location !== 'undefined' && location.protocol === 'file:'),
+);
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+    removeItem: (key) => { map.delete(key); },
+  };
+}
+
+const guestMemoryStorage = createMemoryStorage();
+let guestStorageInstance = null;
+
+/** 观众身份存储：localStorage 被微信无痕禁用时自动降级 sessionStorage + 内存。 */
+function getGuestStorage() {
+  if (guestStorageInstance) return guestStorageInstance;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) {
+      const probe = '__psng_probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      guestStorageInstance = localStorage;
+      return guestStorageInstance;
+    }
+  } catch {
+    /* 继续降级 */
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+      const probe = '__psng_probe__';
+      sessionStorage.setItem(probe, '1');
+      sessionStorage.removeItem(probe);
+      guestStorageInstance = sessionStorage;
+      return guestStorageInstance;
+    }
+  } catch {
+    /* 继续降级 */
+  }
+  guestStorageInstance = guestMemoryStorage;
+  return guestStorageInstance;
+}
+
+function readHostRoomRecord() {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return null;
+    const raw = localStorage.getItem(HOST_ROOM_KEY);
+    if (!raw) return null;
+    const record = JSON.parse(raw);
+    if (!record || typeof record !== 'object') return null;
+    if (!normalizeRoomCode(record.roomCode)) return null;
+    if (typeof record.hostToken !== 'string' || record.hostToken.length < 16) return null;
+    record.roomCode = normalizeRoomCode(record.roomCode);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+function writeHostRoomRecord(record) {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return;
+    localStorage.setItem(HOST_ROOM_KEY, JSON.stringify(record));
+  } catch {
+    /* 静默降级 */
+  }
+}
+
+function clearHostRoomRecord() {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return;
+    localStorage.removeItem(HOST_ROOM_KEY);
+  } catch {
+    /* 静默降级 */
+  }
+}
+
+function generateHostToken() {
+  let token = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      for (let i = 0; i < 32; i += 1) token += ROOM_CODE_ALPHABET[bytes[i] % ROOM_CODE_ALPHABET.length];
+      return token;
+    }
+  } catch {
+    /* 回退 Math.random */
+  }
+  for (let i = 0; i < 32; i += 1) token += ROOM_CODE_ALPHABET[Math.floor(Math.random() * ROOM_CODE_ALPHABET.length)];
+  return token;
+}
+
+function detectRole() {
+  let rawRoom = '';
+  try {
+    rawRoom = new URLSearchParams(location.search).get('room') || '';
+  } catch {
+    rawRoom = '';
+  }
+  const code = normalizeRoomCode(rawRoom);
+  if (!code) return { role: 'host', roomCode: '', hostRecord: null, invalidRoomParam: Boolean(rawRoom && !code) };
+  const hostRecord = readHostRoomRecord();
+  if (hostRecord && hostRecord.roomCode === code) {
+    return { role: 'host', roomCode: code, hostRecord, invalidRoomParam: false };
+  }
+  return { role: 'guest', roomCode: code, hostRecord: null, invalidRoomParam: false };
+}
+
+function normalizeHostMetaRecord(record) {
+  if (!record || typeof record !== 'object') return null;
+  return {
+    roomCode: normalizeRoomCode(record.roomCode),
+    seq: Math.max(1, Math.floor(Number(record.seq) || 1)),
+    joinOpen: record.joinOpen !== false,
+    autoLockAfterRebuy: record.autoLockAfterRebuy !== false,
+    autoLockTriggered: Boolean(record.autoLockTriggered),
+    createdAt: Number.isFinite(Number(record.createdAt)) ? Number(record.createdAt) : Date.now(),
+    status: record.status === 'closed' ? 'closed' : 'active',
+    closedAt: record.closedAt != null && Number.isFinite(Number(record.closedAt)) ? Number(record.closedAt) : null,
+    hostDeviceId: typeof record.hostDeviceId === 'string' ? record.hostDeviceId : '',
+  };
+}
+
+const ROLE_INFO = detectRole();
+const ROLE = ROLE_INFO.role;
+
+function isGuestMode() {
+  return ROLE === 'guest';
+}
+
+const guestClientId = (() => {
+  if (!isGuestMode()) return '';
+  const storage = getGuestStorage();
+  try {
+    const saved = storage.getItem(GUEST_CLIENT_KEY);
+    if (isValidClientId(saved)) return saved;
+  } catch {
+    /* 忽略 */
+  }
+  const fresh = generateClientId();
+  try { storage.setItem(GUEST_CLIENT_KEY, fresh); } catch { /* 忽略 */ }
+  return fresh;
+})();
+
+function readGuestValue(key, fallback = '') {
+  if (!isGuestMode()) return fallback;
+  try {
+    const value = getGuestStorage().getItem(key);
+    return value == null ? fallback : value;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeGuestValue(key, value) {
+  if (!isGuestMode()) return;
+  try { getGuestStorage().setItem(key, String(value)); } catch { /* 忽略 */ }
+}
+
+let guestNickname = readGuestValue(GUEST_NICK_KEY, '');
+let guestSoundEnabled = readGuestValue(GUEST_SOUND_KEY, '0') === '1';
+
+/** 观众模式使用 persist:false 纯内存 store，绝不覆盖朋友手机本机的单机存档。 */
+const store = isGuestMode() ? createStore({ persist: false }) : createStore();
+
+const syncRuntime = {
+  controller: null,
+  roomCode: ROLE_INFO.roomCode || (ROLE_INFO.hostRecord?.roomCode || ''),
+  hostMeta: normalizeHostMetaRecord(ROLE_INFO.hostRecord),
+  hostToken: ROLE_INFO.hostRecord?.hostToken || '',
+  syncMeta: { processedJoins: {}, kickedClients: {} },
+  status: null,
+  guestPayload: null,
+  guestClock: null,
+  guestPending: null,
+  guestClosed: false,
+  guestJoinSeq: 0,
+  roomBigQr: false,
+  applyingRemote: false,
+  suppressStackReset: false,
+  openingRoom: false,
+};
+
 const audio = new AudioCue({
-  soundEnabled: store.getState().settings.soundEnabled,
-  voiceEnabled: store.getState().settings.voiceEnabled,
+  soundEnabled: isGuestMode() ? guestSoundEnabled : store.getState().settings.soundEnabled,
+  voiceEnabled: isGuestMode() ? false : store.getState().settings.voiceEnabled,
 });
 
 let timer = null;
@@ -3680,6 +6442,19 @@ function currentDurationMs(index) {
 function makeTimer() {
   if (timer) timer.destroy();
   const t = store.getState().timer;
+  if (isGuestMode()) {
+    timer = new CountdownTimer({
+      durationMs: currentDurationMs(t.index),
+      intervalMs: 250,
+      onTick: handleTick,
+      onExpire: null,
+    });
+    const remoteRemaining = Number.isFinite(Number(t.remainingMs)) ? Number(t.remainingMs) : currentDurationMs(t.index);
+    timer.syncFromPersisted({ remainingMs: remoteRemaining, running: false, targetEndTime: null });
+    prevSecond = null;
+    rebuyCutoffWarned = false;
+    return;
+  }
   timer = new CountdownTimer({
     durationMs: currentDurationMs(t.index),
     onTick: handleTick,
@@ -3688,6 +6463,81 @@ function makeTimer() {
   timer.syncFromPersisted({ remainingMs: t.remainingMs, running: t.running, targetEndTime: t.targetEndTime });
   prevSecond = null;
   rebuyCutoffWarned = false;
+}
+
+function rebuildGuestTimer(desired) {
+  if (timer) timer.destroy();
+  timer = new CountdownTimer({
+    durationMs: desired.duration,
+    intervalMs: 250,
+    onTick: handleTick,
+    onExpire: null,
+  });
+  timer.syncFromPersisted({
+    remainingMs: desired.remainingMs,
+    running: desired.running,
+    targetEndTime: desired.localTargetEndMs,
+  });
+  prevSecond = null;
+  rebuyCutoffWarned = false;
+}
+
+/**
+ * 观众端时钟还原：localTargetEndMs = serverTargetEndMs - Δ_guest。
+ * 仅在级别/启停变化或目标时刻偏差 > 600ms 时重建抖动计时，250ms 本地平滑跳表。
+ */
+function applyGuestTimerFromRemote(payload) {
+  if (!payload || payload.status === 'closed') return;
+  const remoteTimer = payload.timer || {};
+  const controller = syncRuntime.controller;
+  const rawOffset = controller ? controller.getClockOffset() : 0;
+  const guestOffset = Number.isFinite(Number(rawOffset)) ? Number(rawOffset) : 0;
+  const running = Boolean(remoteTimer.running);
+  const nowMs = Date.now();
+  let localTargetEndMs = null;
+  let remainingMs = 0;
+  if (running && remoteTimer.serverTargetEndMs != null && Number.isFinite(Number(remoteTimer.serverTargetEndMs))) {
+    localTargetEndMs = Number(remoteTimer.serverTargetEndMs) - guestOffset;
+    remainingMs = Math.max(0, Math.round(localTargetEndMs - nowMs));
+  } else {
+    remainingMs = computeGuestRemainingMs({
+      serverTargetEndMs: remoteTimer.serverTargetEndMs,
+      guestOffsetMs: guestOffset,
+      snapshotRemainingMs: remoteTimer.remainingMs,
+      serverSnapshotAtMs: remoteTimer.serverSnapshotAtMs,
+      nowMs,
+      running,
+    });
+    if (running) localTargetEndMs = nowMs + remainingMs;
+  }
+  const index = Math.min(Math.max(0, Number(remoteTimer.index) || 0), BLIND_LEVELS.length - 1);
+  const desired = {
+    index,
+    running: running && remainingMs > 0,
+    localTargetEndMs: running && remainingMs > 0 ? localTargetEndMs : null,
+    remainingMs,
+    duration: currentDurationMs(index),
+  };
+  const prev = syncRuntime.guestClock;
+  let needSync = true;
+  if (prev && prev.index === desired.index && prev.running === desired.running) {
+    if (desired.running && prev.localTargetEndMs != null && desired.localTargetEndMs != null) {
+      needSync = Math.abs(desired.localTargetEndMs - prev.localTargetEndMs) > 600;
+    } else {
+      needSync = Math.abs((prev.remainingMs || 0) - desired.remainingMs) > 600;
+    }
+  }
+  if (!needSync) return;
+  syncRuntime.guestClock = desired;
+  if (!timer) {
+    makeTimer();
+    if (desired.running) {
+      timer.destroy();
+      rebuildGuestTimer(desired);
+    }
+    return;
+  }
+  rebuildGuestTimer(desired);
 }
 
 function currentBigBlind(index) {
@@ -3702,6 +6552,7 @@ function currentBigBlind(index) {
 
 function handleTick(ms) {
   const sec = Math.ceil(ms / 1000);
+  const secondChanged = prevSecond !== sec;
   el.clock.textContent = formatClock(ms);
 
   const duration = timer?.durationMs || 1;
@@ -3728,13 +6579,18 @@ function handleTick(ms) {
   const entry = BLIND_LEVELS[state.timer.index];
   if (entry && !entry.isBreak && entry.level === 4 && sec <= 300 && sec > 0 && !rebuyCutoffWarned) {
     rebuyCutoffWarned = true;
-    audio.warning();
-    audio.speak('重买即将截止，仅剩五分钟');
-    showToast('⚠ 重买即将截止：L4 结束后进入休息 1，重买锁死');
+    if (!isGuestMode()) {
+      audio.warning();
+      audio.speak('重买即将截止，仅剩五分钟');
+      showToast('⚠ 重买即将截止：L4 结束后进入休息 1，重买锁死');
+    }
   }
+
+  if (isGuestMode() && secondChanged) updateGuestSyncLabel();
 }
 
 function handleExpire() {
+  if (isGuestMode()) return;
   releaseWakeLock();
   const state = store.getState();
   const index = state.timer.index;
@@ -3751,6 +6607,7 @@ function handleExpire() {
 }
 
 function goToStage(index, { start = false, announce = false } = {}) {
+  if (isGuestMode()) return;
   const entry = BLIND_LEVELS[index];
   if (!entry) return;
   const duration = entry.minutes * 60000;
@@ -3803,6 +6660,7 @@ function releaseWakeLock() {
 }
 
 function startTimer() {
+  if (isGuestMode()) return;
   if (!timer) return;
   if (timer.getRemainingMs() <= 0) {
     const idx = store.getState().timer.index;
@@ -3816,6 +6674,7 @@ function startTimer() {
 }
 
 function pauseTimer() {
+  if (isGuestMode()) return;
   if (!timer) return;
   timer.pause();
   releaseWakeLock();
@@ -3823,12 +6682,14 @@ function pauseTimer() {
 }
 
 function toggleTimer() {
+  if (isGuestMode()) return;
   if (!timer) return;
   if (timer.isRunning) pauseTimer();
   else startTimer();
 }
 
 function persistTimerNow() {
+  if (isGuestMode()) return;
   if (!timer) return;
   store.setTimerState({ running: timer.isRunning, remainingMs: timer.getRemainingMs(), targetEndTime: timer.targetEndTime });
   store.flush();
@@ -3997,6 +6858,15 @@ function renderSeats() {
   const players = [...state.players].sort((a, b) => a.seat - b.seat);
   el.playerCount.textContent = `${players.length} / ${state.settings.maxPlayers} 人`;
 
+  if (isGuestMode()) {
+    renderGuestSeats(players, state);
+    renderGuestJoinCard(state);
+    renderPositions();
+    renderActivity();
+    renderQuickLog();
+    return;
+  }
+
   if (players.length === 0) {
     el.seatGrid.innerHTML = '<div class="empty-state">还没有玩家。输入名字回车入座，或点「一键补足座位」按默认人数补足。</div>';
   } else {
@@ -4013,7 +6883,9 @@ function renderSeats() {
       const elimBtn = !p.eliminated && !state.finished
         ? `<button class="btn small" type="button" data-action="eliminate" data-id="${escapeHtml(p.id)}">淘汰</button>`
         : '';
+      const renameBtn = `<button class="btn small" type="button" data-action="rename" data-id="${escapeHtml(p.id)}">改名</button>`;
       const removeBtn = `<button class="btn small danger-outline" type="button" data-action="remove" data-id="${escapeHtml(p.id)}">移除</button>`;
+      const sourceTag = p.source === 'qr' ? '<span class="seat-source">扫码</span>' : '';
 
       const cls = p.eliminated ? 'eliminated' : p.id === state.championId ? 'champion' : '';
       const statusText = p.eliminated ? `第 ${p.place ?? '-'} 名` : state.finished ? '存活' : '在局';
@@ -4022,6 +6894,7 @@ function renderSeats() {
         <div class="seat-top">
           <span class="seat-index">#${p.seat}</span>
           <span class="seat-name">${escapeHtml(p.name)}</span>
+          ${sourceTag}
           <span class="seat-pos">${tags.join('')}</span>
         </div>
         <div class="seat-stats">
@@ -4029,7 +6902,7 @@ function renderSeats() {
           <span>重买 <strong>${p.rebuys || 0}</strong> 次</span>
           <span>${statusText}</span>
         </div>
-        <div class="seat-actions">${rebuyBtn}${elimBtn}${removeBtn}</div>
+        <div class="seat-actions">${rebuyBtn}${elimBtn}${renameBtn}${removeBtn}</div>
       </div>`;
     }).join('');
   }
@@ -4039,6 +6912,735 @@ function renderSeats() {
   renderActivity();
   renderHostSelect();
   renderQuickLog();
+}
+
+function guestMyPlayer(state) {
+  if (!isGuestMode() || !guestClientId) return null;
+  return state.players.find((player) => player.clientId === guestClientId) || null;
+}
+
+function guestMetaInfo() {
+  const payload = syncRuntime.guestPayload;
+  const meta = (payload && payload.syncMeta) || {};
+  return {
+    processed: meta.processedJoins ? meta.processedJoins[guestClientId] || null : null,
+    kicked: meta.kickedClients ? meta.kickedClients[guestClientId] || null : null,
+    joinOpen: payload ? payload.joinOpen !== false : true,
+  };
+}
+
+function guestNextJoinSeq({ kind = 'join' } = {}) {
+  const { processed, kicked } = guestMetaInfo();
+  const processedSeq = Math.max(0, Number(processed && processed.lastSeq) || 0);
+  const kickedSeq = Math.max(0, Number(kicked && kicked.minJoinSeq) || 0);
+  let base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
+  if (kind === 'rejoin' && kickedSeq > 0) base = Math.max(base, kickedSeq - 1);
+  if (kind === 'reset') base = Math.max(processedSeq, Number(syncRuntime.guestJoinSeq) || 0);
+  return base + 1;
+}
+
+const GUEST_REASON_TEXT = {
+  JOIN_LOCKED: '局主已锁定报名，当前仅可观赛',
+  ROOM_FULL: '座位已满，暂时无法入座',
+  GAME_FINISHED: '比赛已结束，无法入座',
+  INVALID_NICKNAME: '昵称无效，请重新输入',
+  KICKED: '你已被局主移出座位',
+};
+
+function renderGuestSeats(players, state) {
+  if (!players.length) {
+    el.seatGrid.innerHTML = '<div class="empty-state">还没有玩家入座。填写昵称即可成为第一位选手。</div>';
+    return;
+  }
+  el.seatGrid.innerHTML = players.map((p) => {
+    const isMe = Boolean(guestClientId && p.clientId === guestClientId);
+    const tags = [];
+    if (state.positions.btn === p.id) tags.push('<span class="pos-tag btn">BTN</span>');
+    if (state.positions.sb === p.id) tags.push('<span class="pos-tag sb">SB</span>');
+    if (state.positions.bb === p.id) tags.push('<span class="pos-tag bb">BB</span>');
+    const hands = 1 + (Number(p.rebuys) || 0);
+    const spent = hands * Number(state.settings.buyIn || 0);
+    const remainingRebuys = Math.max(0, Number(state.settings.maxRebuys || 0) - (Number(p.rebuys) || 0));
+    const statusText = p.eliminated
+      ? `第 ${p.place ?? '-'} 名`
+      : state.finished
+        ? (p.id === state.championId ? '冠军' : '存活')
+        : '在局';
+    const cls = [
+      isMe ? 'is-me' : '',
+      p.eliminated ? 'eliminated' : p.id === state.championId ? 'champion' : '',
+    ].filter(Boolean).join(' ');
+    const sourceTag = p.source === 'qr' ? '<span class="seat-source">扫码</span>' : '';
+    return `<div class="seat-card ${cls}" data-player-id="${escapeHtml(p.id)}">
+      <div class="seat-top">
+        <span class="seat-index">#${p.seat}</span>
+        <span class="seat-name">${escapeHtml(p.name)}</span>
+        ${isMe ? '<span class="me-badge">我</span>' : ''}
+        ${sourceTag}
+        <span class="seat-pos">${tags.join('')}</span>
+      </div>
+      <div class="seat-stats">
+        <span>累计买入 <strong>${hands}</strong> 手 · <strong>${spent}</strong> 元</span>
+        <span>剩余重买 <strong>${remainingRebuys}</strong> 次</span>
+        <span>${statusText}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderGuestJoinCard(state) {
+  if (!isGuestMode()) {
+    el.guestJoinCard.hidden = true;
+    el.guestJoinCard.innerHTML = '';
+    return;
+  }
+  el.guestJoinCard.hidden = false;
+  const card = el.guestJoinCard;
+  const active = document.activeElement;
+  const activeId = active && card.contains(active) && active.id ? active.id : '';
+  const activeValue = activeId ? active.value : '';
+  const selStart = activeId && typeof active.selectionStart === 'number' ? active.selectionStart : null;
+  const selEnd = activeId && typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
+
+  const payload = syncRuntime.guestPayload;
+  const myPlayer = guestMyPlayer(state);
+  const { processed, kicked, joinOpen } = guestMetaInfo();
+  const processedSeq = Math.max(0, Number(processed && processed.lastSeq) || 0);
+  if (processedSeq > syncRuntime.guestJoinSeq) syncRuntime.guestJoinSeq = processedSeq;
+  if (syncRuntime.guestPending && processedSeq >= syncRuntime.guestPending.seq) syncRuntime.guestPending = null;
+  const pending = syncRuntime.guestPending;
+  const rejected = processed && processed.outcome === 'rejected' ? processed : null;
+  const full = state.players.length >= Number(state.settings.maxPlayers || 10);
+  const kickedSeq = Math.max(0, Number(kicked && kicked.minJoinSeq) || 0);
+  const wasKicked = Boolean(!myPlayer && kicked && processedSeq < kickedSeq);
+  let html = '';
+
+  if (syncRuntime.guestClosed) {
+    html = '<div class="guest-identity"><p class="guest-hint warn">局主已关闭房间，当前展示的是最后一次同步的状态。</p></div>';
+  } else if (!payload) {
+    html = `<div class="guest-identity"><p class="guest-hint">正在连接房间 <strong>${escapeHtml(ROLE_INFO.roomCode)}</strong> …</p></div>`;
+  } else if (myPlayer) {
+    const hands = 1 + (Number(myPlayer.rebuys) || 0);
+    const spent = hands * Number(state.settings.buyIn || 0);
+    const remainingRebuys = Math.max(0, Number(state.settings.maxRebuys || 0) - (Number(myPlayer.rebuys) || 0));
+    html = `<div class="guest-identity seated">
+      <div class="identity-head">
+        <span class="me-badge">我</span>
+        <strong>${escapeHtml(myPlayer.name)}</strong>
+        <span class="identity-title">#${myPlayer.seat} 号位 · 已入座</span>
+      </div>
+      <p class="guest-hint">累计投入 ${spent} 元（${hands} 手）· 剩余可重买 ${remainingRebuys} 次${myPlayer.eliminated ? ` · 第 ${myPlayer.place ?? '-'} 名` : ''}</p>`;
+    if (!state.finished) {
+      html += `<form class="guest-form" id="guestRenameForm">
+        <input id="guestRenameInput" type="text" maxlength="12" placeholder="新昵称（1-12 字）" value="${escapeHtml(myPlayer.name)}" autocomplete="off" />
+        <button class="btn small" type="submit">改名</button>
+      </form>`;
+    }
+    if (pending && pending.kind === 'rename') {
+      html += '<p class="guest-hint">已提交改名，等待局主同步…</p>';
+    }
+    html += '</div>';
+  } else if (wasKicked) {
+    const canRejoin = joinOpen && !state.finished && !full;
+    html = `<div class="guest-identity is-kicked">
+      <div class="identity-head"><span class="identity-title">入场提示</span><strong>你已被局主移出座位</strong></div>
+      <p class="guest-hint warn">为避免误踢，系统不会自动重新入座。</p>`;
+    if (canRejoin) {
+      const savedName = guestNickname || '';
+      html += `<form class="guest-form" id="guestRejoinForm">
+        <input id="guestRejoinInput" type="text" maxlength="12" placeholder="昵称（1-12 字）" value="${escapeHtml(savedName)}" autocomplete="off" />
+        <button class="btn primary small" type="submit">重新申请入座</button>
+      </form>`;
+    } else {
+      const reason = state.finished ? '比赛已结束' : !joinOpen ? '当前报名已锁定，仅可观赛' : full ? '座位已满，暂不可重新申请' : '当前仅可观赛';
+      html += `<p class="guest-hint">${reason}</p>`;
+    }
+    if (pending && pending.kind === 'rejoin') {
+      html += '<p class="guest-hint">已重新提交入座申请，等待局主确认…</p>';
+    }
+    html += '</div>';
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full && !state.finished) {
+    const savedName = guestNickname || '';
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">新局已开始</span><strong>新的一局已开始，点击重新入座</strong></div>
+      <p class="guest-hint">上一局已重置，为避免幽灵自动入座，需要你手动确认重新上桌。</p>
+      <form class="guest-form" id="guestResetRejoinForm">
+        <input id="guestResetRejoinInput" type="text" maxlength="12" placeholder="昵称（1-12 字）" value="${escapeHtml(savedName)}" autocomplete="off" />
+        <button class="btn primary small" type="submit">重新入座</button>
+      </form>`;
+    if (pending && pending.kind === 'reset') {
+      html += '<p class="guest-hint">已提交重新入座申请，等待局主确认…</p>';
+    }
+    html += '</div>';
+  } else if (state.finished) {
+    html = '<div class="guest-identity"><p class="guest-hint">比赛已结束，感谢观赛。</p></div>';
+  } else if (!joinOpen) {
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">观众模式</span><strong>报名已锁定</strong></div>
+      <p class="guest-hint">局主已锁定报名，当前仅可观赛（进入休息 1 或完赛后会自动锁定）。</p>
+    </div>`;
+  } else if (full) {
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">观众模式</span><strong>座位已满</strong></div>
+      <p class="guest-hint">当前 ${state.players.length} / ${state.settings.maxPlayers} 人已满座，可继续观赛。</p>
+    </div>`;
+  } else {
+    const prefilled = guestNickname || '';
+    html = `<div class="guest-identity">
+      <div class="identity-head"><span class="identity-title">自助入座</span><strong>填写昵称，加入牌桌</strong></div>
+      <form class="guest-form" id="guestJoinForm">
+        <input id="guestNicknameInput" type="text" maxlength="12" placeholder="你的昵称（1-12 字）" value="${escapeHtml(prefilled)}" autocomplete="off" />
+        <button class="btn primary small" type="submit">申请入座</button>
+      </form>
+      <p class="guest-hint">报名开放至 L4 结束（进入休息 1 自动锁定）；入座后可自助改名，重名会自动加 (2)。</p>`;
+    if (pending) {
+      html += `<p class="guest-hint">已提交入座申请，等待局主确认…</p>`;
+    } else if (rejected) {
+      html += `<p class="guest-hint bad">${escapeHtml(GUEST_REASON_TEXT[rejected.reason] || '入座被拒绝，请重试')}</p>`;
+    }
+    html += '</div>';
+  }
+
+  if (card.dataset.htmlSig !== html) {
+    card.innerHTML = html;
+    card.dataset.htmlSig = html;
+  }
+  if (activeId) {
+    const input = card.querySelector(`#${activeId}`);
+    if (input) {
+      if (input.value !== activeValue) input.value = activeValue;
+      try {
+        input.focus();
+        if (selStart != null && typeof input.setSelectionRange === 'function') {
+          input.setSelectionRange(selStart, selEnd != null ? selEnd : selStart);
+        }
+      } catch {
+        /* 忽略 */
+      }
+    }
+  }
+}
+
+function renderGuestBar() {
+  if (!isGuestMode()) {
+    el.guestBar.hidden = true;
+    return;
+  }
+  el.guestBar.hidden = false;
+  el.guestBarRoom.textContent = `房间 ${ROLE_INFO.roomCode}`;
+  el.guestBarRole.textContent = syncRuntime.guestClosed ? '房间已关闭' : '选手视角';
+  el.guestSoundToggle.checked = guestSoundEnabled;
+  updateGuestSyncLabel();
+}
+
+function updateGuestSyncLabel() {
+  if (!isGuestMode() || !el.guestBarSync) return;
+  const status = syncRuntime.status;
+  let text = '正在连接…';
+  let offline = false;
+  if (syncRuntime.guestClosed) {
+    text = '房间已关闭';
+    offline = true;
+  } else if (status) {
+    if (status.state === 'active' && status.lastSyncAt) {
+      const ageSec = Math.max(0, Math.round((Date.now() - status.lastSyncAt) / 1000));
+      text = ageSec <= 1 ? '已同步 · 刚刚' : `已同步 ${ageSec} 秒前`;
+    } else if (status.state === 'waiting') {
+      text = '等待局主推送房间数据…';
+      offline = true;
+    } else if (status.state === 'retrying' || status.state === 'offline') {
+      const delay = Math.round((Number(status.retryDelayMs) || 0) / 1000);
+      text = `重连中${delay ? `（${delay}s）` : ''}`;
+      offline = true;
+    } else if (status.state === 'closed') {
+      text = '房间已关闭';
+      offline = true;
+    } else if (status.lastError) {
+      text = status.lastError;
+    }
+  }
+  if (el.guestBarSync.textContent !== text) el.guestBarSync.textContent = text;
+  el.guestBarRoleWrap.classList.toggle('is-offline', offline);
+}
+
+function renderGuestQuickJoin() {
+  if (!isGuestMode()) {
+    el.guestQuickJoinBar.hidden = true;
+    return;
+  }
+  const state = store.getState();
+  const myPlayer = guestMyPlayer(state);
+  const show = !myPlayer && !state.finished && !syncRuntime.guestClosed;
+  el.guestQuickJoinBar.hidden = !show;
+  if (!show) return;
+  const payload = syncRuntime.guestPayload;
+  const { processed, kicked, joinOpen } = guestMetaInfo();
+  const processedSeq = Number(processed && processed.lastSeq) || 0;
+  const kickedSeq = Number(kicked && kicked.minJoinSeq) || 0;
+  const wasKicked = Boolean(kicked && processedSeq < kickedSeq);
+  const full = state.players.length >= Number(state.settings.maxPlayers || 10);
+  if (!payload) {
+    el.guestQuickJoinText.textContent = '正在连接房间，稍候可自助填昵称入座…';
+    el.btnGuestQuickJoin.hidden = true;
+  } else if (wasKicked) {
+    el.guestQuickJoinText.textContent = '你已被移出座位，可在座位页手动重新申请入座';
+    el.btnGuestQuickJoin.textContent = '去座位页';
+    el.btnGuestQuickJoin.hidden = false;
+  } else if (processed && processed.outcome === 'reset' && joinOpen && !full) {
+    el.guestQuickJoinText.textContent = '新的一局已开始，点击重新入座';
+    el.btnGuestQuickJoin.textContent = '重新入座';
+    el.btnGuestQuickJoin.hidden = false;
+  } else if (!joinOpen) {
+    el.guestQuickJoinText.textContent = '局主已锁定报名，当前仅可观赛';
+    el.btnGuestQuickJoin.hidden = true;
+  } else if (full) {
+    el.guestQuickJoinText.textContent = `座位已满（${state.players.length}/${state.settings.maxPlayers}），当前仅可观赛`;
+    el.btnGuestQuickJoin.hidden = true;
+  } else {
+    el.guestQuickJoinText.textContent = '还没入座？填个昵称即可加入牌桌，与全桌同步看赛况';
+    el.btnGuestQuickJoin.textContent = '立即入座';
+    el.btnGuestQuickJoin.hidden = false;
+  }
+}
+
+function guestBillGuidance(settlement, player) {
+  const transfers = settlement.transfers || {};
+  const host = transfers.host || {};
+  const hostName = escapeHtml(host.name || '局主');
+  if (host.id && player.id === host.id) {
+    const collectLines = (transfers.collect || []).map((c) => `${escapeHtml(c.name)} 转给你 ${formatMoney(c.amountCents)} 元`);
+    const payLines = (transfers.pay || []).map((c) => `你转给 ${escapeHtml(c.name)} ${formatMoney(c.amountCents)} 元`);
+    const lines = [...collectLines, ...payLines];
+    return `你是局主，统一收付：${lines.length ? lines.join('；') : '无需额外收付'}。请留存聚餐基金 <strong>${formatMoney(host.retainedFundCents || 0)} 元</strong>。`;
+  }
+  const collect = (transfers.collect || []).find((item) => item.id === player.id);
+  const pay = (transfers.pay || []).find((item) => item.id === player.id);
+  if (collect) {
+    return `请通过微信转账给局主 <strong>${hostName}</strong> <strong>${formatMoney(collect.amountCents)} 元</strong>。`;
+  }
+  if (pay) {
+    return `无需转账；局主 <strong>${hostName}</strong> 会通过微信转账给你 <strong>${formatMoney(pay.amountCents)} 元</strong>。`;
+  }
+  if (player.netCents < 0) {
+    return `请通过微信转账给局主 <strong>${hostName}</strong> <strong>${formatMoney(-player.netCents)} 元</strong>。`;
+  }
+  if (player.netCents > 0) {
+    return `局主 <strong>${hostName}</strong> 会通过微信转账给你 <strong>${formatMoney(player.netCents)} 元</strong>。`;
+  }
+  return '无需额外收付，奖金与买入已在局主处结清。';
+}
+
+function renderGuestSettleView() {
+  if (!isGuestMode()) {
+    el.guestSettleView.hidden = true;
+    el.guestSettleView.innerHTML = '';
+    return;
+  }
+  el.guestSettleView.hidden = false;
+  const state = store.getState();
+  const settlement = state.publishedSettlement;
+  let html = '';
+  if (!settlement) {
+    html = '<div class="guest-empty">局主尚未发布结算账单。<br/>生成「模式 A / 模式 B」结算后，这里会自动显示你的专属账单卡片。</div>';
+  } else {
+    const myPlayer = guestMyPlayer(state);
+    if (myPlayer) {
+      const mine = (settlement.players || []).find((player) => player.id === myPlayer.id) || null;
+      if (mine) {
+        const netClass = mine.netCents > 0 ? 'pos' : mine.netCents < 0 ? 'neg' : '';
+        const subtitle = settlement.mode === 'A'
+          ? `模式 A · 第 ${mine.place ?? '-'} 名`
+          : `模式 B · ${settlement.method === 'icm' ? 'ICM 公平估值' : '筹码占比 Chip Chop'}`;
+        html += `<div class="my-bill-card">
+          <h3>我的专属账单 · ${escapeHtml(mine.name)}</h3>
+          <p class="my-bill-sub">${escapeHtml(subtitle)} · 共 ${1 + (Number(mine.rebuys) || 0)} 手买入</p>
+          <div class="my-bill-grid">
+            <div class="bill-item"><span class="bill-label">我的总投入</span><span class="bill-value">${formatMoney(mine.paidCents)} 元</span></div>
+            <div class="bill-item"><span class="bill-label">我的奖金</span><span class="bill-value">${formatMoney(mine.prizeCents)} 元</span></div>
+            <div class="bill-item"><span class="bill-label">我的净盈亏</span><span class="bill-value ${netClass}">${formatSignedMoney(mine.netCents)} 元</span></div>
+          </div>
+          <div class="my-bill-guide"><strong>微信转账指引：</strong>${guestBillGuidance(settlement, mine)}</div>
+        </div>`;
+      } else {
+        html += '<div class="guest-empty">你已入座，但本账单中没有你的记录，请查看下方全员明细。</div>';
+      }
+    } else {
+      html += '<div class="guest-empty">你当前以观众身份观赛，未参与本局结算。可在下方查看全员明细与战报。</div>';
+    }
+    html += `<div id="guestSettleResult">${buildResultHtml(settlement)}</div>`;
+  }
+  if (el.guestSettleView.dataset.htmlSig !== html) {
+    el.guestSettleView.innerHTML = html;
+    el.guestSettleView.dataset.htmlSig = html;
+    if (settlement) bindCopy(el.guestSettleView, settlement);
+  }
+}
+
+function renderRoomButton() {
+  if (!el.btnRoom) return;
+  if (isGuestMode()) {
+    el.btnRoom.hidden = true;
+    el.btnRoom.classList.remove('is-live');
+    return;
+  }
+  el.btnRoom.hidden = false;
+  if (syncRuntime.roomCode && syncRuntime.controller) {
+    el.btnRoom.textContent = `📡 ${syncRuntime.roomCode}`;
+    el.btnRoom.classList.add('is-live');
+  } else {
+    el.btnRoom.textContent = '📱 扫码加入';
+    el.btnRoom.classList.remove('is-live');
+  }
+}
+
+function formatRoomSyncStatus(status) {
+  if (!status) return { text: '正在同步…', cls: 'room-sync' };
+  if (status.state === 'active') {
+    return status.connected
+      ? { text: '🟢 实时同步中', cls: 'room-sync ok' }
+      : { text: '🟠 等待网络…', cls: 'room-sync warn' };
+  }
+  if (status.state === 'retrying') {
+    const delay = Math.round((Number(status.retryDelayMs) || 0) / 1000);
+    return { text: `🟠 网络波动${delay ? `，${delay}s 后重试` : ''}`, cls: 'room-sync warn' };
+  }
+  if (status.state === 'offline') return { text: '⚪ 离线，恢复后自动重连', cls: 'room-sync warn' };
+  if (status.state === 'suspended') return { text: '⏸ 另一标签页已接管控场', cls: 'room-sync bad' };
+  if (status.state === 'closed') return { text: '⛔ 已关闭', cls: 'room-sync bad' };
+  return { text: '正在同步…', cls: 'room-sync' };
+}
+
+function updateRoomStatusUi() {
+  if (isGuestMode()) return;
+  const node = document.getElementById('roomSyncStatus');
+  if (!node) return;
+  const info = formatRoomSyncStatus(syncRuntime.status);
+  if (node.textContent !== info.text) node.textContent = info.text;
+  node.className = info.cls;
+}
+
+function updateRoomLiveFields() {
+  if (isGuestMode()) return;
+  const state = store.getState();
+  const seatEl = document.getElementById('roomSeatCount');
+  if (seatEl) seatEl.textContent = `${state.players.length} / ${state.settings.maxPlayers}`;
+  const meta = syncRuntime.hostMeta || {};
+  const joinOpen = meta.joinOpen !== false;
+  const joinEl = document.getElementById('roomJoinStateText');
+  if (joinEl) joinEl.textContent = joinOpen ? '允许扫码自助入座' : '报名已锁定，仅观赛';
+  const toggle = document.getElementById('roomJoinOpenToggle');
+  if (toggle) toggle.checked = joinOpen;
+  updateRoomStatusUi();
+}
+
+function persistHostRuntimeRecord() {
+  if (isGuestMode() || OFFLINE_SINGLE) return;
+  const controller = syncRuntime.controller;
+  if (!controller || !syncRuntime.roomCode) return;
+  const meta = syncRuntime.hostMeta || {};
+  writeHostRoomRecord({
+    roomCode: syncRuntime.roomCode,
+    hostToken: syncRuntime.hostToken,
+    hostDeviceId: (controller.getHostDeviceId && controller.getHostDeviceId()) || meta.hostDeviceId || '',
+    hostTabId: (controller.getHostTabId && controller.getHostTabId()) || meta.hostTabId || '',
+    seq: Math.max(1, Math.floor(Number(meta.seq) || 1)),
+    joinOpen: meta.joinOpen !== false,
+    autoLockAfterRebuy: meta.autoLockAfterRebuy !== false,
+    autoLockTriggered: Boolean(meta.autoLockTriggered),
+    createdAt: Number.isFinite(Number(meta.createdAt)) ? Number(meta.createdAt) : Date.now(),
+    status: meta.status === 'closed' ? 'closed' : 'active',
+    closedAt: meta.closedAt != null ? meta.closedAt : null,
+    syncMeta: sanitizeSyncMeta(syncRuntime.syncMeta),
+  });
+}
+
+function renderRoomModal() {
+  if (isGuestMode()) return;
+  const card = el.roomModalCard;
+  const isLive = Boolean(syncRuntime.controller && syncRuntime.roomCode);
+  card.classList.toggle('qr-big', Boolean(syncRuntime.roomBigQr && isLive));
+  if (OFFLINE_SINGLE) {
+    el.roomModalTitle.textContent = '📱 扫码加入（在线版）';
+    const svg = renderQrSvg(ONLINE_APP_URL, { label: '扫码打开 poker-sng 在线版' });
+    el.roomModalBody.innerHTML = `<div class="room-qr-layout">
+      <div class="qr-box" id="offlineOnlineQr">${svg}</div>
+      <p class="room-link">${escapeHtml(ONLINE_APP_URL)}</p>
+      <p class="room-intro">当前是离线单文件（纯单机，不发起任何网络请求）。<br/>想和朋友联机同步看赛况：请用微信扫描上方二维码打开在线版，由局主点击「📱 扫码加入 → 开启联机房间」开启房间，朋友再扫房间码入座。</p>
+    </div>`;
+    return;
+  }
+  if (!isLive) {
+    el.roomModalTitle.textContent = '📱 扫码加入';
+    el.roomModalBody.innerHTML = `<p class="room-intro">开启后，朋友用微信扫一扫即可自助填昵称入座，并在手机上实时同步看赛况、盲注与结算账单。<br/><br/>· 默认<b>按需手动开启</b>：不开启时本页 100% 纯单机、零网络请求；<br/>· 开启后默认允许开赛前及 L1～L4（前 48 分钟重买窗口内）扫码补位，进入休息 1 或完赛后自动锁定报名；<br/>· 局主可在本弹窗随时手动开放 / 锁定报名或关闭房间，关闭不会影响本机单机牌局。</p>
+      <div class="room-actions"><button class="btn primary" id="btnOpenRoom" type="button" ${syncRuntime.openingRoom ? 'disabled' : ''}>${syncRuntime.openingRoom ? '正在开启…' : '开启联机房间'}</button></div>`;
+    return;
+  }
+  const code = syncRuntime.roomCode;
+  const url = buildRoomUrl(code);
+  const svg = renderQrSvg(url, { label: `扫码加入房间 ${code}` });
+  const state = store.getState();
+  const meta = syncRuntime.hostMeta || {};
+  const joinOpen = meta.joinOpen !== false;
+  el.roomModalTitle.textContent = '📡 联机房间';
+  el.roomModalBody.innerHTML = `<div class="room-qr-layout">
+    <div class="qr-box" id="roomQrBox">${svg}</div>
+    <div class="room-code-row">
+      <span class="room-code">${escapeHtml(code)}</span>
+      <button class="btn small" id="btnCopyRoomLink" type="button">复制链接</button>
+    </div>
+    <p class="room-link">${escapeHtml(url)}</p>
+    <div class="room-meta-row">
+      <span>入座 <strong id="roomSeatCount">${state.players.length} / ${state.settings.maxPlayers}</strong></span>
+      <span id="roomJoinStateText">${joinOpen ? '允许扫码自助入座' : '报名已锁定，仅观赛'}</span>
+      <span class="room-sync" id="roomSyncStatus">正在同步…</span>
+    </div>
+    <label class="check room-toggle-line">
+      <input type="checkbox" id="roomJoinOpenToggle" ${joinOpen ? 'checked' : ''} /> 允许扫码自助入座（取消勾选则锁定报名仅观赛）
+    </label>
+    <p class="room-note">默认进入休息 1（L4 结束）或完赛后自动锁定报名；也可随时在上方手动开放 / 锁定。关闭房间后扫码手机停止同步，本机单机牌局不受影响。</p>
+    <div class="room-actions">
+      <button class="btn" id="btnToggleBigQr" type="button">${syncRuntime.roomBigQr ? '退出大屏亮码' : '🔍 全屏放大亮码'}</button>
+      <button class="btn danger-outline" id="btnCloseRoom" type="button">关闭房间</button>
+    </div>
+  </div>`;
+  updateRoomStatusUi();
+  updateRoomLiveFields();
+}
+
+function buildHostControllerOptions() {
+  return {
+    role: 'host',
+    roomCode: syncRuntime.roomCode || null,
+    hostDeviceId: syncRuntime.hostMeta?.hostDeviceId || '',
+    initialHostMeta: syncRuntime.hostMeta || undefined,
+    getHostMeta: () => syncRuntime.hostMeta,
+    getState: () => store.getState(),
+    getLiveTimer: () => {
+      const state = store.getState();
+      if (!timer) return state.timer;
+      return {
+        index: state.timer.index,
+        running: timer.isRunning,
+        remainingMs: timer.getRemainingMs(),
+        targetEndTime: timer.targetEndTime,
+      };
+    },
+    getSyncMeta: () => syncRuntime.syncMeta,
+    setSyncMeta: (meta) => {
+      syncRuntime.syncMeta = sanitizeSyncMeta(meta);
+      persistHostRuntimeRecord();
+    },
+    applyReconciledState: (nextState) => {
+      syncRuntime.applyingRemote = true;
+      try {
+        store.applyRemoteSnapshot(nextState);
+      } finally {
+        syncRuntime.applyingRemote = false;
+      }
+      persistHostRuntimeRecord();
+    },
+    setHostMeta: (meta) => {
+      syncRuntime.hostMeta = { ...(syncRuntime.hostMeta || {}), ...meta };
+      persistHostRuntimeRecord();
+      renderRoomButton();
+      updateRoomLiveFields();
+    },
+    onStatus: (status) => {
+      syncRuntime.status = status;
+      updateRoomStatusUi();
+    },
+    onAutoLock: () => {
+      showToast('已进入休息 1，扫码报名自动锁定（可在房间弹窗手动开放）');
+      renderRoomButton();
+      if (!el.roomModal.hidden) renderRoomModal();
+    },
+    onJoinDecisions: (decisions) => {
+      if (!Array.isArray(decisions)) return;
+      const seated = decisions.filter((item) => item.outcome === 'seated');
+      const renamed = decisions.filter((item) => item.outcome === 'renamed');
+      if (seated.length) showToast(`${seated.map((item) => item.name || '选手').join('、')} 已通过扫码入座`);
+      else if (renamed.length) showToast(`${renamed.map((item) => item.name || '选手').join('、')} 已同步改名`);
+    },
+  };
+}
+
+async function openHostRoomFlow() {
+  if (isGuestMode() || syncRuntime.openingRoom) return;
+  el.roomModal.hidden = false;
+  if (OFFLINE_SINGLE) {
+    renderRoomModal();
+    return;
+  }
+  if (syncRuntime.controller && syncRuntime.roomCode) {
+    renderRoomModal();
+    return;
+  }
+  syncRuntime.openingRoom = true;
+  renderRoomModal();
+  try {
+    const controller = createSyncController(buildHostControllerOptions());
+    syncRuntime.controller = controller;
+    const result = await controller.claimRoom();
+    if (!result || !result.ok) {
+      syncRuntime.controller = null;
+      syncRuntime.openingRoom = false;
+      try { controller.destroy(); } catch { /* 忽略 */ }
+      renderRoomModal();
+      showToast(`开启联机房间失败：${result?.error || '网络异常'}`, 'error');
+      return;
+    }
+    syncRuntime.roomCode = result.roomCode;
+    syncRuntime.hostToken = generateHostToken();
+    syncRuntime.syncMeta = { processedJoins: {}, kickedClients: {} };
+    syncRuntime.hostMeta = normalizeHostMetaRecord({
+      ...(syncRuntime.hostMeta || {}),
+      ...(controller.getHostMeta() || {}),
+      roomCode: result.roomCode,
+      hostDeviceId: controller.getHostDeviceId(),
+    });
+    syncRuntime.openingRoom = false;
+    persistHostRuntimeRecord();
+    controller.start();
+    renderRoomButton();
+    renderRoomModal();
+    showToast(`联机房间已开启：${result.roomCode} · 朋友可扫码入座`);
+  } catch (error) {
+    syncRuntime.openingRoom = false;
+    if (syncRuntime.controller) {
+      try { syncRuntime.controller.destroy(); } catch { /* 忽略 */ }
+      syncRuntime.controller = null;
+    }
+    renderRoomModal();
+    showToast(`开启联机房间失败：${error?.message || error}`, 'error');
+  }
+}
+
+function restoreHostRoomOnInit() {
+  if (isGuestMode() || OFFLINE_SINGLE) return;
+  const record = ROLE_INFO.hostRecord;
+  if (!record) return;
+  if (record.status === 'closed') {
+    clearHostRoomRecord();
+    return;
+  }
+  const code = normalizeRoomCode(record.roomCode);
+  if (!code) {
+    clearHostRoomRecord();
+    return;
+  }
+  syncRuntime.roomCode = code;
+  syncRuntime.hostToken = record.hostToken;
+  syncRuntime.hostMeta = normalizeHostMetaRecord(record);
+  syncRuntime.syncMeta = sanitizeSyncMeta(record.syncMeta);
+  try {
+    const controller = createSyncController(buildHostControllerOptions());
+    syncRuntime.controller = controller;
+    controller.start();
+  } catch {
+    syncRuntime.controller = null;
+  }
+  renderRoomButton();
+}
+
+async function closeHostRoomFlow() {
+  if (isGuestMode() || !syncRuntime.controller) return;
+  const controller = syncRuntime.controller;
+  let closeOk = true;
+  try {
+    const res = await controller.closeRoom();
+    closeOk = Boolean(res && res.ok);
+  } catch {
+    closeOk = false;
+  }
+  syncRuntime.controller = null;
+  syncRuntime.roomCode = '';
+  syncRuntime.hostMeta = null;
+  syncRuntime.hostToken = '';
+  syncRuntime.status = null;
+  syncRuntime.roomBigQr = false;
+  el.roomModalCard.classList.remove('qr-big');
+  clearHostRoomRecord();
+  renderRoomButton();
+  el.roomModal.hidden = true;
+  showToast(
+    closeOk ? '房间已关闭，本机牌局继续' : '已本地关闭房间（网络异常，云端房间将在 24 小时后自动过期）',
+    closeOk ? '' : 'error',
+  );
+}
+
+function handleGuestPayload(payload) {
+  if (!isGuestMode() || !payload) return;
+  syncRuntime.guestPayload = payload;
+  if (payload.status === 'closed') {
+    syncRuntime.guestClosed = true;
+    if (payload.tournament && Array.isArray(payload.tournament.players) && payload.tournament.players.length) {
+      store.applyRemoteSnapshot(payload);
+    }
+    renderAll();
+    return;
+  }
+  if (syncRuntime.guestClosed) return;
+  store.applyRemoteSnapshot(payload);
+  applyGuestTimerFromRemote(payload);
+  renderAll();
+}
+
+function handleGuestStatus(status) {
+  if (!isGuestMode()) return;
+  syncRuntime.status = status;
+  if (status && status.state === 'closed' && !syncRuntime.guestClosed) {
+    syncRuntime.guestClosed = true;
+    showToast('局主已关闭房间');
+    renderAll();
+    return;
+  }
+  updateGuestSyncLabel();
+}
+
+function startGuestSync() {
+  if (!isGuestMode() || OFFLINE_SINGLE || syncRuntime.controller) return;
+  const controller = createSyncController({
+    role: 'guest',
+    roomCode: ROLE_INFO.roomCode,
+    clientId: guestClientId,
+    onRoomPayload: handleGuestPayload,
+    onStatus: handleGuestStatus,
+    onJoinSubmitted: () => {
+      updateGuestSyncLabel();
+      renderGuestJoinCard(store.getState());
+    },
+  });
+  syncRuntime.controller = controller;
+  renderGuestBar();
+  controller.start();
+}
+
+async function submitGuestJoin({ nickname, kind = 'join' } = {}) {
+  if (!isGuestMode() || !syncRuntime.controller) return;
+  const clean = sanitizeNickname(nickname);
+  if (!clean) {
+    showToast('请输入 1-12 字昵称');
+    return;
+  }
+  guestNickname = clean;
+  writeGuestValue(GUEST_NICK_KEY, clean);
+  const seq = guestNextJoinSeq({ kind });
+  syncRuntime.guestJoinSeq = seq;
+  syncRuntime.guestPending = { seq, kind, nickname: clean };
+  renderGuestJoinCard(store.getState());
+  renderGuestQuickJoin();
+  const result = await syncRuntime.controller.submitJoin({ nickname: clean, joinSeq: seq });
+  if (!result || !result.ok) {
+    showToast(`提交失败：${result?.error || '网络异常'}，将自动重试`, 'error');
+    return;
+  }
+  showToast(
+    kind === 'rename'
+      ? '已提交改名，稍后同步'
+      : kind === 'rejoin' || kind === 'reset'
+        ? '已重新申请入座，等待局主确认'
+        : '已提交入座申请，等待局主确认',
+  );
 }
 
 function renderFriends() {
@@ -4136,6 +7738,14 @@ function renderAll() {
   renderBoards();
   renderSeats();
   updateToggleButton();
+  renderRoomButton();
+  if (isGuestMode()) {
+    renderGuestBar();
+    renderGuestQuickJoin();
+    renderGuestSettleView();
+  } else {
+    updateRoomLiveFields();
+  }
 }
 
 function hasEditableFocus(container) {
@@ -4158,8 +7768,18 @@ function syncUiFromStore() {
   renderBoards();
   if (!preserveSettingsInput) renderSeats();
   updateToggleButton();
+  renderRoomButton();
+  if (isGuestMode()) {
+    renderGuestBar();
+    renderGuestQuickJoin();
+    renderGuestSettleView();
+  } else {
+    updateRoomLiveFields();
+  }
   if (isSettlePanelOpen()) {
-    renderSettlePanel({ preserveStackInputs: preserveStackInput || preserveSettingsInput });
+    renderSettlePanel({
+      preserveStackInputs: preserveStackInput || preserveSettingsInput || syncRuntime.suppressStackReset,
+    });
   }
 }
 
@@ -4167,6 +7787,7 @@ function syncUiFromStore() {
 /* 结算                                                                  */
 /* ------------------------------------------------------------------ */
 function setSettleMode(mode) {
+  if (isGuestMode()) return;
   el.modeATab.classList.toggle('is-active', mode === 'A');
   el.modeBTab.classList.toggle('is-active', mode === 'B');
   el.modeABody.hidden = mode !== 'A';
@@ -4175,6 +7796,10 @@ function setSettleMode(mode) {
 }
 
 function renderSettlePanel({ preserveStackInputs = false } = {}) {
+  if (isGuestMode()) {
+    renderGuestSettleView();
+    return;
+  }
   renderHostSelect();
   if (!el.modeBBody.hidden && !preserveStackInputs) renderStackInputs();
 }
@@ -4274,6 +7899,7 @@ function bindCopy(container, result) {
 }
 
 function runSettleA() {
+  if (isGuestMode()) return;
   const state = store.getState();
   try {
     const players = state.players.map((p) => ({ id: p.id, name: p.name, rebuys: p.rebuys, place: p.place }));
@@ -4288,6 +7914,7 @@ function runSettleA() {
     el.modeAStatus.className = 'status-line ok';
     el.resultA.innerHTML = buildResultHtml(result);
     bindCopy(el.resultA, result);
+    publishSettlement(result);
   } catch (e) {
     el.modeAStatus.textContent = e.message;
     el.modeAStatus.className = 'status-line bad';
@@ -4296,6 +7923,7 @@ function runSettleA() {
 }
 
 function runSettleB() {
+  if (isGuestMode()) return;
   const state = store.getState();
   const method = document.querySelector('input[name="settleMethod"]:checked')?.value || 'chip';
   const chips = collectStacks();
@@ -4313,8 +7941,19 @@ function runSettleB() {
     });
     el.resultB.innerHTML = buildResultHtml(result);
     bindCopy(el.resultB, result);
+    publishSettlement(result);
   } catch (e) {
     el.resultB.innerHTML = `<p class="result-error">${escapeHtml(e.message)}</p>`;
+  }
+}
+
+function publishSettlement(result) {
+  if (isGuestMode() || !result) return;
+  syncRuntime.suppressStackReset = true;
+  try {
+    store.setPublishedSettlement({ ...result, publishedAt: Date.now() });
+  } finally {
+    syncRuntime.suppressStackReset = false;
   }
 }
 
@@ -4329,6 +7968,7 @@ function updateSplitSum() {
 }
 
 function openSettings() {
+  if (isGuestMode()) return;
   const s = store.getState().settings;
   el.setName.value = s.tournamentName;
   el.setBuyIn.value = s.buyIn;
@@ -4349,6 +7989,7 @@ function openSettings() {
 
 function saveSettings(e) {
   e.preventDefault();
+  if (isGuestMode()) return;
   const patch = {
     tournamentName: el.setName.value.trim(),
     buyIn: Number(el.setBuyIn.value),
@@ -4420,15 +8061,25 @@ function activateTab(tab) {
 function bindEvents() {
   el.btnToggle.addEventListener('click', toggleTimer);
   el.btnPrev.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const index = store.getState().timer.index;
     if (index > 0) goToStage(index - 1);
   });
   el.btnNext.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const index = store.getState().timer.index;
     if (index < BLIND_LEVELS.length - 1) goToStage(index + 1, { announce: true });
   });
-  el.btnMinus.addEventListener('click', () => { timer.addMs(-60000); persistTimerNow(); });
-  el.btnPlus.addEventListener('click', () => { timer.addMs(60000); persistTimerNow(); });
+  el.btnMinus.addEventListener('click', () => {
+    if (isGuestMode()) return;
+    timer.addMs(-60000);
+    persistTimerNow();
+  });
+  el.btnPlus.addEventListener('click', () => {
+    if (isGuestMode()) return;
+    timer.addMs(60000);
+    persistTimerNow();
+  });
 
   el.btnFullscreen.addEventListener('click', () => {
     if (document.fullscreenElement) {
@@ -4439,6 +8090,7 @@ function bindEvents() {
   });
 
   el.btnTestSound.addEventListener('click', () => {
+    if (isGuestMode()) return;
     audio.unlock();
     audio.warning();
     setTimeout(() => audio.tick(), 320);
@@ -4448,6 +8100,7 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (isGuestMode()) return;
     if (e.code === 'Space' && !isTyping(e.target)) {
       e.preventDefault();
       toggleTimer();
@@ -4460,6 +8113,11 @@ function bindEvents() {
   window.addEventListener('beforeunload', persistTimerNow);
 
   // 面板
+  el.btnRoom.addEventListener('click', () => {
+    if (isGuestMode()) return;
+    el.roomModal.hidden = false;
+    renderRoomModal();
+  });
   el.btnSeats.addEventListener('click', () => openPanel('seats'));
   el.btnRules.addEventListener('click', () => openPanel('rules'));
   el.btnSettle.addEventListener('click', () => openPanel('settle'));
@@ -4471,9 +8129,99 @@ function bindEvents() {
     btn.addEventListener('click', () => activateTab(btn.dataset.tab));
   });
 
+  // 房间弹窗（事件委托，避免重渲染后丢监听）
+  el.roomModal.addEventListener('click', (e) => {
+    if (isGuestMode()) return;
+    if (e.target.closest('#btnOpenRoom')) {
+      openHostRoomFlow();
+      return;
+    }
+    if (e.target.closest('#btnCopyRoomLink')) {
+      copyText(buildRoomUrl(syncRuntime.roomCode));
+      return;
+    }
+    if (e.target.closest('#btnToggleBigQr')) {
+      syncRuntime.roomBigQr = !syncRuntime.roomBigQr;
+      renderRoomModal();
+      return;
+    }
+    if (e.target.closest('#btnCloseRoom')) {
+      askConfirm(
+        '关闭房间',
+        '关闭后所有扫码手机将停止同步，房间立即失效；本机单机牌局进度完整保留。确定关闭吗？',
+        () => { closeHostRoomFlow(); },
+      );
+    }
+  });
+  el.roomModal.addEventListener('change', (e) => {
+    if (isGuestMode()) return;
+    if (!e.target || e.target.id !== 'roomJoinOpenToggle' || !syncRuntime.controller) return;
+    const open = Boolean(e.target.checked);
+    syncRuntime.controller.setJoinOpen(open);
+    if (syncRuntime.hostMeta) syncRuntime.hostMeta.joinOpen = open;
+    updateRoomLiveFields();
+    showToast(open ? '已开放扫码自助入座' : '已锁定报名，仅可观赛');
+  });
+
+  // 观众端交互（只读查看 + 提交自己的报名/改名行 + 本机提示音）
+  el.guestSoundToggle.addEventListener('change', () => {
+    if (!isGuestMode()) return;
+    guestSoundEnabled = Boolean(el.guestSoundToggle.checked);
+    audio.setSoundEnabled(guestSoundEnabled);
+    audio.setVoiceEnabled(false);
+    writeGuestValue(GUEST_SOUND_KEY, guestSoundEnabled ? '1' : '0');
+    if (guestSoundEnabled) {
+      audio.unlock();
+      audio.warning();
+    }
+  });
+  el.btnGuestExit.addEventListener('click', () => {
+    if (!isGuestMode()) return;
+    try { syncRuntime.controller?.destroy?.(); } catch { /* 忽略 */ }
+    syncRuntime.controller = null;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete('room');
+      location.replace(url.toString());
+    } catch {
+      location.href = location.pathname;
+    }
+  });
+  el.btnGuestQuickJoin.addEventListener('click', () => {
+    if (!isGuestMode()) return;
+    if (window.matchMedia('(min-width: 768px)').matches) openPanel('seats');
+    else activateTab('seats');
+    setTimeout(() => {
+      const input = document.getElementById('guestNicknameInput')
+        || document.getElementById('guestRejoinInput')
+        || document.getElementById('guestResetRejoinInput');
+      if (input) input.focus();
+    }, 40);
+  });
+  el.guestJoinCard.addEventListener('submit', (e) => {
+    if (!isGuestMode()) return;
+    const form = e.target;
+    if (!form || !form.id) return;
+    e.preventDefault();
+    if (form.id === 'guestJoinForm') {
+      const input = form.querySelector('#guestNicknameInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'join' });
+    } else if (form.id === 'guestRenameForm') {
+      const input = form.querySelector('#guestRenameInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'rename' });
+    } else if (form.id === 'guestRejoinForm') {
+      const input = form.querySelector('#guestRejoinInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'rejoin' });
+    } else if (form.id === 'guestResetRejoinForm') {
+      const input = form.querySelector('#guestResetRejoinInput');
+      submitGuestJoin({ nickname: input ? input.value : '', kind: 'reset' });
+    }
+  });
+
   // 座位
   el.addPlayerForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (isGuestMode()) return;
     const name = el.playerName.value.trim();
     el.playerName.value = '';
     if (!name) { showToast('请输入玩家名'); return; }
@@ -4482,6 +8230,7 @@ function bindEvents() {
   });
 
   el.btnQuickSeats.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const state = store.getState();
     const need = state.settings.defaultSeats - state.players.length;
     if (need <= 0) { showToast('座位已满或已达到默认人数'); return; }
@@ -4490,14 +8239,17 @@ function bindEvents() {
   });
 
   el.btnShuffle.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const res = store.randomizeSeats();
     if (!res.ok) showToast(res.error, 'error');
   });
   el.btnDraw.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const res = store.drawButton();
     if (!res.ok) showToast(res.error, 'error');
   });
   el.btnUndo.addEventListener('click', () => {
+    if (isGuestMode()) return;
     const res = store.undo();
     if (!res.ok) {
       showToast(res.error, 'error');
@@ -4507,15 +8259,27 @@ function bindEvents() {
     showToast(`已撤销：${res.label}`);
   });
   el.btnResetTournament.addEventListener('click', () => {
+    if (isGuestMode()) return;
     askConfirm('重置本局', '将清空所有玩家、座位、计时与结算记录，且不可通过撤销恢复。确定重置吗？', () => {
+      if (isGuestMode()) return;
+      syncRuntime.syncMeta = buildTournamentResetSyncMeta({
+        syncMeta: syncRuntime.syncMeta,
+        players: store.getState().players,
+        nowMs: Date.now(),
+      });
+      persistHostRuntimeRecord();
       store.resetTournament();
       makeTimer();
+      if (syncRuntime.controller && typeof syncRuntime.controller.resetForNewGame === 'function') {
+        syncRuntime.controller.resetForNewGame();
+      }
       renderAll();
       showToast('已重置本局');
     });
   });
 
   el.friendChips.addEventListener('click', (e) => {
+    if (isGuestMode()) return;
     const chip = e.target.closest('[data-friend]');
     if (!chip) return;
     const res = store.addPlayer(chip.dataset.friend);
@@ -4523,6 +8287,7 @@ function bindEvents() {
   });
 
   el.seatGrid.addEventListener('click', (e) => {
+    if (isGuestMode()) return;
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const id = btn.dataset.id;
@@ -4549,7 +8314,26 @@ function bindEvents() {
           showBanner('比赛结束', `${res.champion.name} 自动封冠！`, 'champion');
         }
       }
+    } else if (action === 'rename') {
+      if (!player) return;
+      const input = typeof window !== 'undefined' && typeof window.prompt === 'function'
+        ? window.prompt('输入新的昵称（最多 12 字）', player.name)
+        : null;
+      if (input == null) return;
+      const clean = sanitizeNickname(input);
+      if (!clean) {
+        showToast('昵称不能为空', 'error');
+        return;
+      }
+      const res = store.renamePlayer(id, clean);
+      if (!res.ok) showToast(res.error, 'error');
+      else if (res.unchanged) showToast('昵称未变化');
+      else showToast(`已改名为 ${res.name}`);
     } else if (action === 'remove') {
+      if (player && player.clientId && syncRuntime.controller && typeof syncRuntime.controller.kickFold === 'function') {
+        syncRuntime.syncMeta = sanitizeSyncMeta(syncRuntime.controller.kickFold(syncRuntime.syncMeta, player.clientId));
+        persistHostRuntimeRecord();
+      }
       const res = store.removePlayer(id);
       if (!res.ok) showToast(res.error, 'error');
       else showToast('已移除玩家');
@@ -4562,6 +8346,7 @@ function bindEvents() {
   el.btnSettleA.addEventListener('click', runSettleA);
   el.btnSettleB.addEventListener('click', runSettleB);
   el.hostSelect.addEventListener('change', () => {
+    if (isGuestMode()) return;
     store.updateSettings({ hostId: el.hostSelect.value || null });
   });
   el.stackInputs.addEventListener('input', (e) => {
@@ -4569,6 +8354,7 @@ function bindEvents() {
   });
   document.querySelectorAll('input[name="settleMethod"]').forEach((radio) => {
     radio.addEventListener('change', () => {
+      if (isGuestMode()) return;
       if (!el.modeBBody.hidden) runSettleB();
     });
   });
@@ -4601,6 +8387,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       if (!el.banner.hidden) el.banner.hidden = true;
       else if (!el.confirmModal.hidden) el.confirmModal.hidden = true;
+      else if (!el.roomModal.hidden) el.roomModal.hidden = true;
       else if (!el.settingsModal.hidden) el.settingsModal.hidden = true;
       else if (el.panelsShell.classList.contains('open')) closePanel();
     }
@@ -4616,15 +8403,32 @@ function registerServiceWorker() {
   });
 }
 
+function syncStateToCloud() {
+  if (isGuestMode() || syncRuntime.applyingRemote) return;
+  if (syncRuntime.controller && typeof syncRuntime.controller.schedulePush === 'function') {
+    syncRuntime.controller.schedulePush();
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 启动                                                                  */
 /* ------------------------------------------------------------------ */
 function init() {
+  if (isGuestMode()) document.body.dataset.role = 'guest';
+  else document.body.dataset.role = 'host';
   makeTimer();
   store.subscribe(syncUiFromStore);
+  store.subscribe(syncStateToCloud);
   renderRules();
   renderAll();
   bindEvents();
+  if (isGuestMode()) {
+    el.guestSoundToggle.checked = guestSoundEnabled;
+    startGuestSync();
+  } else {
+    restoreHostRoomOnInit();
+    if (ROLE_INFO.invalidRoomParam) showToast('房间码格式无效，已进入单机模式', 'error');
+  }
   registerServiceWorker();
 }
 

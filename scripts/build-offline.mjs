@@ -22,6 +22,8 @@ const MODULES = [
   'js/settlement.js',
   'js/timer.js',
   'js/audio.js',
+  'js/qrcode.js',
+  'js/sync.js',
   'js/store.js',
   'js/app.js',
 ];

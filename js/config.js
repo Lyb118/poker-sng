@@ -6,6 +6,16 @@
 export const GAME_NAME = 'poker-sng';
 export const STATE_VERSION = 3;
 
+/** 线上版入口（离线单文件扫码引导用）。 */
+export const ONLINE_APP_URL = 'https://lyb118.github.io/poker-sng/';
+
+/**
+ * 云端同步复用现有 Supabase trip_sync 表（只读公开常量，不新建表）。
+ * 该实例使用新版 Publishable Key：请求头只传 apikey，绝不附带 Authorization。
+ */
+export const SYNC_ENDPOINT = 'https://uotpadzmffpnxlqtjwdo.supabase.co/rest/v1/trip_sync';
+export const SYNC_API_KEY = 'sb_publishable_210sb1VXE4ubXZb-0afQKw_pUMGLykh';
+
 export const DEFAULT_TOURNAMENT_NAME = '朋友局 · 6 人 SNG';
 export const DEFAULT_BUY_IN = 100;
 export const DEFAULT_STARTING_STACK = 20000;
