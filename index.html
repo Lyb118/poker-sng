@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07130f" />
+  <meta name="description" content="6-9 人朋友局德州扑克 SNG：防漂移计时、升盲提醒、重买门禁、双模式结算与微信战报。" />
+  <title>朋友局 SNG · 德州扑克计时与结算</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-tab="timer">
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="42" height="42" role="presentation">
+            <path d="M24 4C16 14 7 20 7 29a9 9 0 0 0 15 6c-1 4-3 7-6 9h16c-3-2-5-5-6-9a9 9 0 0 0 15-6C41 20 32 14 24 4Z" fill="#f5d076" stroke="#8a6a2f" stroke-width="1.2"/>
+            <circle cx="24" cy="25" r="4.5" fill="#0b241c" opacity=".9"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 id="tournamentName">朋友局 · 6 人 SNG</h1>
+          <p id="topMeta">6 人 · 买入 100 · 起始 20,000</p>
+        </div>
+      </div>
+      <div class="top-status">
+        <span class="status-pill" id="statusPill">待开始</span>
+        <span class="top-hint">Space 启停</span>
+      </div>
+      <nav class="top-actions" aria-label="功能入口">
+        <button class="icon-btn" id="btnSettings" type="button" title="比赛设置">⚙︎ 设置</button>
+        <button class="icon-btn" id="btnSeats" type="button" data-open-panel="seats">♟ 座位</button>
+        <button class="icon-btn" id="btnRules" type="button" data-open-panel="rules">♠ 规则牌型</button>
+        <button class="icon-btn gold" id="btnSettle" type="button" data-open-panel="settle">¥ 结算</button>
+      </nav>
+    </header>
+
+    <main class="main">
+      <section class="timer-panel panel is-active" id="timerPanel" aria-label="比赛计时">
+        <div class="timer-head">
+          <div>
+            <p class="kicker" id="stageKicker">当前级别</p>
+            <div class="stage-line">
+              <h2 id="stageTitle">第 1 级</h2>
+              <span class="stage-meta" id="levelMeta">12 分钟 · 无前注</span>
+            </div>
+          </div>
+          <div class="timer-tools">
+            <span class="mini-status" id="miniStatus">按 Space 开始</span>
+          </div>
+        </div>
+
+        <div class="clock-zone">
+          <div class="clock" id="clock" aria-live="off">12:00</div>
+          <div class="clock-caption">距本级结束</div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-bar" id="timerProgressBar"></div>
+          </div>
+        </div>
+
+        <div class="blind-strip">
+          <div class="blind-item">
+            <span class="blind-label">小盲</span>
+            <strong class="blind-value num" id="sbValue">100</strong>
+          </div>
+          <div class="blind-divider" aria-hidden="true"></div>
+          <div class="blind-item">
+            <span class="blind-label">大盲</span>
+            <strong class="blind-value num" id="bbValue">200</strong>
+          </div>
+          <div class="blind-note">
+            <span class="dot emerald" aria-hidden="true"></span>
+            <span id="blindUnit">单位：元 · 全程无前注</span>
+          </div>
+        </div>
+
+        <div class="next-level">
+          <span class="next-kicker">下一级预告</span>
+          <strong id="nextTitle">第 2 级 · 200 / 400</strong>
+          <span class="next-detail" id="nextDetail">12 分钟后 · 12 分钟</span>
+        </div>
+
+        <div class="controls" aria-label="计时控场">
+          <button class="btn primary" id="btnToggle" type="button"><span class="key">Space</span> 开始</button>
+          <button class="btn" id="btnPrev" type="button">上一级</button>
+          <button class="btn" id="btnNext" type="button">下一级</button>
+          <button class="btn" id="btnMinus" type="button">−1 分钟</button>
+          <button class="btn" id="btnPlus" type="button">+1 分钟</button>
+          <button class="btn" id="btnFullscreen" type="button">全屏</button>
+          <button class="btn gold-outline" id="btnTestSound" type="button">🔔 试听提醒</button>
+        </div>
+        <p class="rebuy-note" id="rebuyLockNote">重买窗口：L1-L4 · 每人最多 2 次</p>
+
+        <div class="boards">
+          <article class="board">
+            <h3>场上概况</h3>
+            <div class="board-grid three">
+              <div><span class="metric-label">存活人数</span><strong class="metric num" id="aliveCount">0</strong></div>
+              <div><span class="metric-label">总筹码</span><strong class="metric num" id="totalChips">0</strong></div>
+              <div><span class="metric-label">平均 BB</span><strong class="metric num" id="avgBB">0</strong></div>
+            </div>
+          </article>
+          <article class="board prize-board">
+            <h3>奖金池</h3>
+            <div class="board-grid four">
+              <div><span class="metric-label">总池</span><strong class="metric gold num" id="poolValue">0</strong></div>
+              <div><span class="metric-label">冠军 50%</span><strong class="metric num" id="firstPrize">0</strong></div>
+              <div><span class="metric-label">亚军 20%</span><strong class="metric num" id="secondPrize">0</strong></div>
+              <div><span class="metric-label">聚餐基金 30%</span><strong class="metric emerald num" id="fundValue">0</strong></div>
+            </div>
+          </article>
+        </div>
+        <p class="quick-log" id="quickLog">准备开赛：录入玩家、随机排座并抽取首手 BTN / SB / BB。</p>
+      </section>
+
+      <div class="panels-shell" id="panelsShell" aria-hidden="true">
+        <div class="panel-backdrop" id="panelBackdrop"></div>
+        <div class="panels-card" role="dialog" aria-modal="true" aria-label="控制面板">
+          <div class="panels-head">
+            <div class="panel-tabs-desktop" aria-hidden="true">
+              <span>控制面板</span>
+            </div>
+            <button class="icon-btn close-panel" id="closePanel" type="button">返回计时</button>
+          </div>
+
+          <section class="panel" id="seatsPanel" data-panel="seats" aria-label="座位与赛程">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">座位与赛程</p>
+                <h2>玩家、重买与淘汰</h2>
+              </div>
+              <span class="badge" id="playerCount">0 / 10 人</span>
+            </div>
+
+            <div class="tool-block">
+              <form class="add-player" id="addPlayerForm">
+                <input id="playerName" type="text" maxlength="24" placeholder="输入玩家名，回车入座" autocomplete="off" />
+                <button class="btn primary" id="btnAddPlayer" type="submit">添加玩家</button>
+                <button class="btn" id="btnQuickSeats" type="button">一键补足座位</button>
+              </form>
+              <div class="friend-chips" id="friendChips" aria-label="历史好友库"></div>
+            </div>
+
+            <div class="seat-toolbar">
+              <button class="btn" id="btnShuffle" type="button">随机排座 + 抽首手</button>
+              <button class="btn" id="btnDraw" type="button">只重抽 BTN</button>
+              <button class="btn" id="btnUndo" type="button">↶ 撤销上一步</button>
+              <button class="btn danger-outline" id="btnResetTournament" type="button">重置本局</button>
+            </div>
+            <div class="position-summary" id="positionSummary">
+              <span class="pos btn">BTN —</span><span class="pos sb">SB —</span><span class="pos bb">BB —</span>
+            </div>
+
+            <div class="seat-grid" id="seatGrid"></div>
+
+            <div class="activity">
+              <h3>操作记录</h3>
+              <ul id="activityLog"></ul>
+            </div>
+          </section>
+
+          <section class="panel" id="rulesPanel" data-panel="rules" aria-label="规则与牌型">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">新手区 · 线下速查</p>
+                <h2>发码、升盲与牌型</h2>
+              </div>
+              <span class="badge">全程无前注</span>
+            </div>
+
+            <div class="rules-grid">
+              <div class="rule-card">
+                <h3>4 色 20,000 发码</h3>
+                <div class="chip-legend" id="chipLegend"></div>
+                <p class="muted" id="rebuyChipHint">重买发码：5,000 × 3 + 1,000 × 5 = 20,000</p>
+                <p class="muted">换码：休息 1 回收 100 换 500；休息 2 回收 500 换 1000，零头向上补齐 1 枚。</p>
+              </div>
+              <div class="rule-card">
+                <h3>线下防扯皮 5 条</h3>
+                <ol class="rules-list" id="tableRules"></ol>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="blind-table" id="blindTable">
+                <thead><tr><th>段</th><th>时长</th><th>小盲</th><th>大盲</th><th>备注</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <h3 class="section-heading">10 级德州牌型图谱 <span class="muted">纯 SVG 绘制</span></h3>
+            <div class="hand-grid" id="handGrid"></div>
+          </section>
+
+          <section class="panel" id="settlePanel" data-panel="settle" aria-label="结算">
+            <div class="panel-titleline">
+              <div>
+                <p class="kicker">双模式结算</p>
+                <h2>冠亚军结算 / 提前收摊</h2>
+              </div>
+              <label class="host-select">局主
+                <select id="hostSelect"></select>
+              </label>
+            </div>
+
+            <div class="mode-tabs" role="tablist">
+              <button class="mode-tab is-active" id="modeATab" type="button" data-mode="A">模式 A · 打完冠亚军</button>
+              <button class="mode-tab" id="modeBTab" type="button" data-mode="B">模式 B · 提前收摊按筹码</button>
+            </div>
+
+            <div class="mode-body" id="modeABody">
+              <p class="mode-desc">免数筹码：按总买入的 <strong>冠军 50% / 亚军 20% / 聚餐基金 30%</strong> 自动计算每人净盈亏，并给出统一向局主收付的指引。</p>
+              <p class="status-line" id="modeAStatus"></p>
+              <button class="btn primary" id="btnSettleA" type="button">生成结算单与微信战报</button>
+              <div id="resultA" class="result-area"></div>
+            </div>
+
+            <div class="mode-body" id="modeBBody" hidden>
+              <p class="mode-desc">提前收摊：填写场上玩家各自剩余筹码，先锁定 <strong>30% 聚餐基金</strong>，剩余 70% 按 Chip Chop 或 ICM 公平估值分配。</p>
+              <div class="method-toggle" role="group" aria-label="分配方式">
+                <label><input type="radio" name="settleMethod" value="chip" checked /> 筹码占比 Chip Chop</label>
+                <label><input type="radio" name="settleMethod" value="icm" /> ICM 公平估值</label>
+              </div>
+              <div class="stack-inputs" id="stackInputs"></div>
+              <p class="stack-check" id="stackCheck"></p>
+              <button class="btn primary" id="btnSettleB" type="button">按筹码生成结算单</button>
+              <div id="resultB" class="result-area"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <nav class="tabbar" aria-label="手机端主导航">
+      <button type="button" class="tab-btn is-active" data-tab="timer"><span>⏱</span>计时</button>
+      <button type="button" class="tab-btn" data-tab="seats"><span>♟</span>座位</button>
+      <button type="button" class="tab-btn" data-tab="rules"><span>♠</span>规则牌型</button>
+      <button type="button" class="tab-btn" data-tab="settle"><span>¥</span>结算</button>
+    </nav>
+  </div>
+
+  <div class="banner" id="banner" role="alert" aria-live="assertive" hidden>
+    <div class="banner-card" id="bannerCard">
+      <button class="banner-close" id="bannerClose" type="button" aria-label="关闭提醒">×</button>
+      <p class="banner-kicker" id="bannerKicker">提醒</p>
+      <h2 id="bannerTitle">升盲提醒</h2>
+      <p class="banner-detail" id="bannerDetail"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="modal" id="settingsModal" hidden>
+    <form class="modal-card settings-card" id="settingsForm">
+      <div class="modal-head">
+        <h2>比赛设置</h2>
+        <button class="modal-close" type="button" data-close="settingsModal" aria-label="关闭">×</button>
+      </div>
+      <div class="settings-grid">
+        <label class="field wide">局名
+          <input id="setName" type="text" maxlength="40" />
+        </label>
+        <label class="field">每手买入（元）
+          <input id="setBuyIn" type="number" min="1" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">起始筹码
+          <input id="setStack" type="number" min="100" step="100" inputmode="numeric" />
+        </label>
+        <label class="field">每人最多重买次数
+          <input id="setMaxRebuys" type="number" min="0" max="10" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">默认座位数
+          <input id="setDefaultSeats" type="number" min="2" max="10" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">冠军比例 %
+          <input id="setSplitFirst" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+        </label>
+        <label class="field">亚军比例 %
+          <input id="setSplitSecond" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+        </label>
+        <label class="field">聚餐基金比例 %
+          <input id="setSplitFund" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+        </label>
+        <p class="split-sum wide" id="splitSum">合计 100%</p>
+        <label class="check wide"><input id="setRebuyToFund" type="checkbox" /> 重买款 100% 进聚餐基金（不放大冠亚军奖金）</label>
+        <label class="check"><input id="setSound" type="checkbox" /> 提示音</label>
+        <label class="check"><input id="setVoice" type="checkbox" /> 中文语音播报</label>
+        <label class="check"><input id="setAutoAdvance" type="checkbox" /> 时间到自动进入下一段</label>
+        <p class="settings-hint wide">重买窗口固定为 L1-L4；休息 1 开始后自动锁死。三项比例之和必须等于 100% 才能保存。</p>
+        <p class="settings-error wide" id="settingsError" role="alert"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="settingsModal">取消</button>
+        <button class="btn primary" id="btnSaveSettings" type="submit">保存设置</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-card confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="modal-head">
+        <h2 id="confirmTitle">确认操作</h2>
+        <button class="modal-close" type="button" data-close="confirmModal" aria-label="关闭">×</button>
+      </div>
+      <p id="confirmMessage"></p>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="confirmModal">取消</button>
+        <button class="btn primary" id="confirmOk" type="button">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

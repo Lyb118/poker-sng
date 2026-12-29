@@ -1,0 +1,21 @@
+{
+  "name": "朋友局 SNG · 德州扑克计时与结算",
+  "short_name": "朋友局SNG",
+  "description": "6-9 人朋友局德州扑克 SNG：防漂移计时、升盲提醒、重买门禁、双模式结算与微信战报。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#07130f",
+  "theme_color": "#07130f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
