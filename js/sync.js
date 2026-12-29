@@ -108,7 +108,7 @@ export function computeClockSample({
   const start = Number(t0);
   const end = Number(t1);
   const rttMs = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : NaN;
-  let headerMs = Number(dateHeaderMs);
+  let headerMs = dateHeaderMs == null || dateHeaderMs === '' ? NaN : Number(dateHeaderMs);
   if (!Number.isFinite(headerMs) && dateHeader != null) {
     headerMs = typeof dateHeader === 'number' ? dateHeader : Date.parse(String(dateHeader));
   }
@@ -599,9 +599,10 @@ export function buildRoomSnapshot(state, opts = {}) {
     : null;
   const serverNowAtPushMs = Math.round(nowMs + offset);
   const seq = Math.max(1, Math.floor(Number(opts.seq ?? hostMeta.seq) || 1));
-  const createdAt = Number.isFinite(Number(opts.createdAt ?? hostMeta.createdAt)) ? Number(opts.createdAt ?? hostMeta.createdAt) : nowMs;
+  const createdAtRaw = opts.createdAt ?? hostMeta.createdAt;
+  const createdAt = createdAtRaw != null && Number.isFinite(Number(createdAtRaw)) ? Number(createdAtRaw) : nowMs;
   const closedAt = status === 'closed'
-    ? (Number.isFinite(Number(opts.closedAt ?? hostMeta.closedAt)) ? Number(opts.closedAt ?? hostMeta.closedAt) : nowMs)
+    ? ((opts.closedAt ?? hostMeta.closedAt) != null && Number.isFinite(Number(opts.closedAt ?? hostMeta.closedAt)) ? Number(opts.closedAt ?? hostMeta.closedAt) : nowMs)
     : null;
 
   const settings = sync_sanitizePublicSettings(state.settings);
@@ -1263,6 +1264,15 @@ export function createSyncController(opts = {}) {
     scheduleHostJoinPoll();
   }
 
+  function hostResetForNewGame() {
+    if (role !== 'host' || closed) return;
+    sync_persistHostMeta({ joinOpen: true, autoLockTriggered: false, autoLockAfterRebuy: true });
+    emitStatus({ state: 'active' });
+    clearTimer('joinPoll');
+    scheduleHostPush(0);
+    scheduleHostJoinPoll();
+  }
+
   function hostKickFold(meta, clientId) {
     const normalized = sync_normalizeSyncMeta(meta);
     if (!isValidClientId(clientId)) return normalized;
@@ -1384,6 +1394,7 @@ export function createSyncController(opts = {}) {
 
   function submitJoin({ nickname, joinSeq } = {}) {
     if (role !== 'guest' || !roomCode) return Promise.resolve({ ok: false, error: '尚未进入房间' });
+    if (closed) return Promise.resolve({ ok: false, error: '房间已关闭' });
     const clean = sanitizeNickname(nickname);
     if (!clean) return Promise.resolve({ ok: false, error: '请输入 1-12 字昵称' });
     const seq = Math.max(1, Math.floor(Number(joinSeq) || 1));
@@ -1533,6 +1544,7 @@ export function createSyncController(opts = {}) {
     claimRoom,
     closeRoom: hostCloseRoom,
     setJoinOpen: hostSetJoinOpen,
+    resetForNewGame: hostResetForNewGame,
     schedulePush: scheduleHostPush,
     pushNow: hostPushNow,
     pollJoinsNow: hostPollJoins,
